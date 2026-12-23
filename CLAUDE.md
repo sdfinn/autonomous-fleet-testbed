@@ -192,7 +192,11 @@ full paragraph is in `docs/claude-history.md`, "Moved from CLAUDE.md 2026-11-23"
 - **First floor run with RF-DETR in control:** both reactions fired; the return from
   yellow STALLED at the door frame (obstacle hold, 61 s, nothing followed: third time).
 - **Ollama today:** CI only (`tools/vlm_canary.py`, log-only); never in a real mission.
-- **Wayfarer (Mike):** wayfarer builds brain releases; this robot receives them. The
+- **Wayfarer (Mike; CORRECTED 2026-12-22):** neither project depends on the other; they
+  learn from each other. Wayfarer's brain will be too heavy for a Jetson, so THIS
+  project builds its own brain, starting from the recipe of Mike's `~/slm` learning
+  project (`docs/sessions/2026-12-22.md`). The plan in the next sentences and M4-M6 in
+  `docs/goals-and-events.md` predate that. The
   detector stays a separate node. Plan: the describer proven in a real run; untrusted
   boxes to the describer, log-only; then wayfarer's mission's behavior tree and brain
   installed here. `docs/goals-and-events.md` (milestones M1-M6) shows the install is
