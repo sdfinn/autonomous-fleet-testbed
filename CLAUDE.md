@@ -57,7 +57,22 @@ First note (2026-11-15, doorway): this repo's `tools/mission2_run.py`
 `_judge_and_log_leg` ignores the mission's own `ok` flag, so a failed navigate leg
 can still be judged PASS (verified true here 2026-11-16; not fixed).
 
-## Current status — START HERE (last real work 2026-11-23)
+## Current status — START HERE (last real work 2026-12-23)
+
+**Release 1 is signed off (Mike, 2026-12-23): tag `r1-complete`.** Two floor runs on
+`8a80c0c` (`docs/sessions/2026-12-23.md`): a plain Mission 2 passed all three parts;
+with the doorway closed before the start the planner refused from home and the goal
+gave up in 21-23 s, robot clear. Carry-on proven on the floor (the WiFi address
+changed three times; both missions finished alone). NOT shown on the floor: the
+obstacle guard holding at a box (the home spot is too near the door for that test).
+New open items: a left-right dither at the home spot on arrival and departure (about
+20 s a visit); `robot-mission.service` is not installed (runs are launched over SSH).
+**The brain:** this project owns it now; read `docs/brain-handover.md` first.
+**NEXT:** the demo video; a planning pass that rewrites Release 2 around our own brain
+and the scene builder (`planning/Releases2Plus.md`, `docs/terminology.md`,
+`docs/goals-and-events.md` all predate it); then joystick and whole-house map on the
+robot, scene builder and `brain-r1` on Mission 4 in the simulator.
+
 
 **2026-11-23 session: item A done, item B merged, first floor runs on all of it.**
 Detail: `docs/sessions/2026-11-23.md` (16 sections), `docs/detection-history.md`.
@@ -170,10 +185,7 @@ Detail: `docs/sessions/2026-11-23.md` (16 sections), `docs/detection-history.md`
   shut down; 6 of 8 under load before, 16 of 16 after). CI stage 1 has
   `--timeout=180` per test and `timeout-minutes: 20`.
 
-**NEXT (Mike, 2026-11-23 close; `docs/sessions/2026-11-23.md` "Next"):** (1) the floor
-run on the evening's code: robot on the home spot, a plain Mission 2, then a box that
-truly blocks; (2) `pull_robot_runs` and the comparison after it; (3) `r1-complete` if
-clean (Mike's call), demo video. Release 2 not started; a simple brain built here is under consideration. Class names
+**The NEXT list of 2026-11-23 is done** (floor run, `pull_robot_runs`, `r1-complete`). Class names
 stay the model's own labels ("sports ball"); `yellow_ball`/`red_ball` keep the underscore.
 
 **2026-11-22 session** (`docs/sessions/2026-11-22.md`, `docs/detection-history.md`; the
