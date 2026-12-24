@@ -89,8 +89,9 @@ Sign-off is all 19. Removed: joystick, describer. To Release 3: start anywhere, 
 builder, WiFi camera, plain English. The house is one story, no steps. Demo video
 skipped for now.
 
-**The brain in this repo (Release 2 item 1, started 2026-12-23; for the CI step's
-first result see the end of `docs/sessions/2026-12-23.md`).** Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
+**The brain in this repo (Release 2 item 1, started 2026-12-23). The CI step has
+NEVER run: the Jetson's CI runner lost its GitHub registration (found 2026-12-23,
+`docs/sessions/2026-12-23.md` section 8e) and must be registered again first.** Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
 - **Code:** `brain/brain_loop.py` and `brain/selftest.py` (plain Python, no packages;
   a copy of both travels inside every brain release package, under its checksums),
   `tools/brain_package.py` (`rebuild` a package under a new name, `check` its files),
@@ -231,6 +232,8 @@ proven stop when the Jetson dies. It only observes wheel slip.
 
 **Open items (one list; newest first in `docs/sessions/2026-12-23.md`):**
 - The obstacle guard holding at a box that truly blocks: not shown on the floor.
+- The Jetson's CI runner is not registered with GitHub (2026-12-23): stages 3 and 4
+  wait in "queued" until it is. A docs-only push skips them and looks green.
 - The dither at the home spot (Release 2 item 2).
 - The simulated Mission 2's ball removal (`mission2_harness._gz_service`, 5 s, no
   retry) timed out once in CI on 2026-12-23 and failed stage 2; a re-run passed.
