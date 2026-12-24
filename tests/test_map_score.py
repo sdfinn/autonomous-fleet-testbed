@@ -80,7 +80,7 @@ def test_a_map_drawn_20_cm_off_fails_and_the_fit_says_it_is_only_shifted(tmp_pat
     assert s.fit_median_m <= 0.04                           # the map itself is right
 
 
-def test_a_wall_the_map_did_not_draw_lowers_coverage_not_placement(tmp_path):
+def test_a_thing_the_map_did_not_draw_lowers_coverage_not_placement(tmp_path):
     boxes, _ = boxes_at_height(_world(tmp_path))
     grid, origin = _map_of(boxes)
     whole = score_map(grid, RES, origin, boxes, START)
@@ -90,8 +90,16 @@ def test_a_wall_the_map_did_not_draw_lowers_coverage_not_placement(tmp_path):
         [b for b in boxes if b[0] == 'cabinet'])
     grid[(cabinet <= RES * 0.6) & (grid == 100)] = 0         # the cabinet was never drawn
     s = score_map(grid, RES, origin, boxes, START)
-    assert s.passed                                         # what IS drawn is well placed
+    assert s.share_within == 1.0 and s.worst_m <= 0.05     # what IS drawn is well placed
     assert s.coverage < whole.coverage - 0.05
+
+
+def test_coverage_under_90_percent_fails_a_well_placed_map(tmp_path):
+    boxes, _ = boxes_at_height(_world(tmp_path))
+    grid, origin = _map_of(boxes)
+    grid[:, 60:][grid[:, 60:] == 100] = 0                   # the east third: floor, no walls
+    s = score_map(grid, RES, origin, boxes, START)
+    assert s.share_within == 1.0 and s.coverage < 0.90 and not s.passed
 
 
 def test_a_solid_square_in_the_middle_of_the_floor_fails_the_map(tmp_path):

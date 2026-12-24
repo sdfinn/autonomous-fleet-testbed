@@ -16,7 +16,7 @@ file says where every wall and piece of furniture stands. Two numbers and a verd
              it drawn? "Where the robot saw floor reach a wall, is the wall there?"
 
 Pass mark (Mike, 2026-12-24): 90% of the solid squares within 10 cm, none more than
-15 cm off. Coverage is reported and has no mark yet. A map square is 5 cm, so about
+15 cm off, and coverage of 90% or more. A map square is 5 cm, so about
 2 cm typical and 5 cm at the 90% line is as good as the grid allows (four maps of
 `bedroom_slam.sdf`, 2026-12-24: 1.5 to 2.2 cm, and 5.0 to 7.6 cm).
 
@@ -47,6 +47,7 @@ LIDAR_HEIGHT_M = 0.225        # the simulated robot's lidar slice (urdf); the re
 WITHIN_M = 0.10               # pass mark: 90% of solid squares within this of a real surface
 WITHIN_SHARE = 0.90
 NONE_BEYOND_M = 0.15          # pass mark: no solid square farther than this
+COVERAGE_SHARE = 0.90         # pass mark: this much of the real surface beside seen floor is drawn
 SAMPLE_M = 0.025              # spacing of the points laid along real surfaces
 
 
@@ -191,7 +192,8 @@ def score_map(grid, resolution, origin_xy, boxes, start_pose, skipped=0):
         fit_shift_m=(round(best[1], 2), round(best[2], 2)),
         fit_turn_deg=round(math.degrees(best[3]), 1),
         fit_median_m=round(float(np.median(fitted)), 3), skipped_shapes=skipped,
-        passed=share >= WITHIN_SHARE and worst <= NONE_BEYOND_M)
+        passed=(share >= WITHIN_SHARE and worst <= NONE_BEYOND_M
+                and coverage >= COVERAGE_SHARE))
 
 
 def main(argv=None):
@@ -218,7 +220,7 @@ def main(argv=None):
         print(f'  {s.skipped_shapes} shape(s) that are not boxes were skipped')
     print('PASS' if s.passed else
           f'FAIL (mark: {WITHIN_SHARE * 100:.0f}% within {WITHIN_M * 100:.0f} cm and none '
-          f'beyond {NONE_BEYOND_M * 100:.0f} cm)')
+          f'beyond {NONE_BEYOND_M * 100:.0f} cm, coverage {COVERAGE_SHARE * 100:.0f}% or more)')
     return 0 if s.passed else 1
 
 
