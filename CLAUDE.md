@@ -61,7 +61,7 @@ First note (2026-11-15, doorway): this repo's `tools/mission2_run.py`
 `_judge_and_log_leg` ignores the mission's own `ok` flag, so a failed navigate leg
 can still be judged PASS (verified true here 2026-11-16; not fixed).
 
-## Current status — START HERE (last real work 2026-12-23)
+## Current status — START HERE (last real work 2026-12-24)
 
 **Release 1 is signed off (Mike, 2026-12-23): tag `r1-complete`.** Two floor runs on
 `8a80c0c` (`docs/sessions/2026-12-23.md`): a plain Mission 2 passed all three parts;
@@ -90,6 +90,38 @@ report page; 13 narrow simulator-to-real alignment; 14 agentic test and heal. Pa
 two missions with NOTHING retrained, then what broke and why. Sign-off is all 17. Removed: joystick, describer. To Release 3: start anywhere, world
 builder, WiFi camera, plain English. The house is one story, no steps. Demo video
 skipped for now.
+
+**Live SLAM in the simulator (Release 2 item 2, every step done 2026-12-24; Mike has
+not yet called the item done).** Detail: `docs/sessions/2026-12-24.md` sections 6 to 18.
+- **SLAM mode:** `sim_launch.py slam:=true world:=bedroom_slam.sdf spawn_x:=-0.45
+  spawn_y:=4.2 spawn_yaw:=0.0` (`slam_toolbox` in place of the saved map and AMCL;
+  north is up when the robot starts facing east). `slam_toolbox` only draws the map;
+  where to drive is OUR code.
+- **Never-seen squares are a wall to the planner:** `allow_unknown: false` AND the
+  global costmap's `track_unknown_space: true` (both needed; pinned by a test).
+- **`nav_fleet/frontiers.py`** lists where reachable floor meets never-seen squares,
+  for a robot with a size; empty list = map finished; `next_place` = nearest, dropped
+  after two visits (arrived is not achieved). **`nav_fleet/map_score.py`** scores a
+  saved map against the world's `.sdf` (pass, Mike: 90% within 10 cm, none beyond
+  15 cm, coverage 90%); it is silent about a room never entered. **`nav_fleet/home.py`:**
+  while mapping, home is where mapping started, (0, 0, 0); a saved map carries its home
+  in `<map>.home.yaml`. Home must stay flexible: defined for a map, or where the robot
+  woke up (Mike).
+- **`tools/slam_lite.py`** = one self-mapping run, judged; it is CI's stage-2 "SLAM
+  lite" (about 4 minutes) and passed there. On the Jetson through the HIL stack, by
+  hand, one run: passed, 3.06 GB used at the peak, 4.49 GB available
+  (`reports/slam_hil_20261224/`, script `hil_slam.sh`). The arm64 image has
+  `slam_toolbox`; CI's stage 4 does not start SLAM mode.
+- **The brain does not choose where to map, for now (Mike, 2026-12-24):** plain code
+  does. `brain/ride_along.py` fires one scene and forgets it (plumbing only). Item 6
+  as written ("the brain leads mapping") is delayed; do not re-argue.
+- **Known, accepted for now:** a turn on the spot moves the simulated robot up to
+  12 cm, wheel odometry does not see it and SLAM mostly follows odometry, so the
+  believed position is off by up to about 15 cm depending on heading. First job of
+  item 3, with the real robot's bags. Do not "fix" the simulator's pivot.
+- **Numbering (Mike):** item.step.part (2.3.4), the full number every time.
+- **Not a one-off (Mike):** three rooms, then the next rooms unchanged, then someone
+  else's house. This house's particulars live in data, never in code or training.
 
 **The brain in this repo (Release 2 item 1, done 2026-12-24).** The Jetson's CI
 runner was registered again on 2026-12-24 and the self-test passed in CI's stage 4.
@@ -239,7 +271,8 @@ proven stop when the Jetson dies. It only observes wheel slip.
   2 cm no-op polygon are deliberate: each, when enabled, caused a permanent deadlock.
   Root-cause before re-enabling, one capability at a time.
 
-**Open items (one list; newest first in `docs/sessions/2026-12-23.md`):**
+**Open items (one list; newest first in `docs/sessions/2026-12-24.md`, then
+`2026-12-23.md`):**
 - The obstacle guard holding at a box that truly blocks: not shown on the floor.
 - The dither at the home spot (part of Release 2 item 3: checked at the new home).
 - Nothing follows an obstacle hold that does not clear (the dresser stall, three times).
