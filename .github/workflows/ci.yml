@@ -65,6 +65,7 @@ jobs:
               - 'requirements-ci.txt'
               - 'src/**'
               - 'tools/**'
+              - 'brain/**'
               - 'scripts/**'
               - '.github/workflows/ci.yml'
 
@@ -160,7 +161,7 @@ jobs:
             --ignore=tests/test_camera_relay.py \
             --ignore=tests/test_object_detector.py \
             -k "not integration" \
-            --cov=tools --cov=src/nav_fleet/nav_fleet --cov-report=term-missing
+            --cov=tools --cov=src/nav_fleet/nav_fleet --cov=brain --cov-report=term-missing
 
       # Combined stage-1+stage-2 coverage (2026-08-01, pure-local — Mike's call, no
       # third-party site): this stage's own .coverage data file is saved and passed
@@ -328,21 +329,18 @@ jobs:
             tests/test_sim_wheel_hold.py -v --timeout=480 \
             --cov=tools --cov=src/nav_fleet/nav_fleet --cov-report=
 
-      - name: Run Mission 2 (in-process — VLM canary x86 coverage)
+      - name: Run Mission 2 (in-process)
         # tools/mission2_run.py's run_mission2() is now the ONLY place Mission 2's 3
         # legs (no_ball/yellow/red) actually run in this stage — the old standalone
         # tests/test_mission2.py per-scenario tests were removed (2026-08-01) as
-        # redundant: same 3 legs, same judging, but this in-process run also covers
-        # the VLM/Ollama canary path, which the old tests never exercised at all
-        # (previously only ran on the real Jetson in stage-4-hil). --no-launch
+        # redundant: same 3 legs, same judging. --no-launch
         # reuses the stack the "Launch Gazebo + Nav2" step above already brought up,
         # matching how JetsonExecutor also implies no-launch (hil_stage.sh owns the
         # HIL stack). Telemetry runs normally here (no FLEET_TELEMETRY=off) —
         # mission2_* is declared under pipeline_matrix.yaml's sim stage
         # (runner_type=local), so this is now the sole source feeding the
         # local+mission2_* drift baseline (previously duplicated by the removed
-        # tests). This also gives stage-5-reports-sim a real `runs` row to join the
-        # VLM canary result against via find_run_photos()/find_vlm_canary_results().
+        # tests).
         env:
           STATE_DIR: /tmp/stage2_mission2_run
         run: |
@@ -351,7 +349,7 @@ jobs:
           source ~/fleet-env/bin/activate
           # coverage run -a appends to the SAME .coverage data file the pytest step
           # above wrote (both run from repo root — no explicit COVERAGE_FILE needed),
-          # so stage 2's coverage picture includes the VLM-canary/Mission 2 code
+          # so stage 2's coverage picture includes the Mission 2 code
           # path, not just what the pytest integration tests themselves touch.
           coverage run -a -m tools.mission2_run --executor inprocess --no-launch
 
@@ -631,6 +629,22 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --symlink-install
 
+      - name: Brain self-test on the Jetson (quick — every tenth event, same answers as recorded)
+        # Release 2 item 1 (2026-12-23). The brain release package and llama-server live
+        # OUTSIDE the repo on the Jetson (~/fleet-ci-data/brain/; the network file is
+        # private). scripts/brain_selftest.sh checks every file of the package against its
+        # manifest, starts llama-server on the GPU, sends 93 packaged events through the
+        # brain loop and compares each order with the one recorded when the package was
+        # made; it also fails a run that read scenes too slowly to have been on the GPU.
+        # Before the HIL stack comes up, so nothing else is on the Jetson's GPU. The
+        # brain decides nothing in a mission yet: this only proves the brain on the robot
+        # is the brain that was tested.
+        timeout-minutes: 5
+        run: |
+          ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new \
+            ${JETSON_USER}@${JETSON_IP} \
+            "cd ~/autonomous-fleet-testbed && scripts/brain_selftest.sh --quick"
+
       - name: Record start time
         run: echo "HIL_START=$(date +%s)" >> $GITHUB_ENV
 
@@ -682,24 +696,6 @@ jobs:
           fi
           ls -la /tmp/hil_stage/nav2_container_*.log 2>/dev/null || echo "no Jetson nav2 logs fetched"
 
-      - name: Ingest on-Jetson VLM canary result (real on-device inference, 2026-07-31)
-        # JetsonExecutor spawns the actual classification ON THE JETSON (its own Ollama/
-        # CUDA install — the whole point of an "on-device" canary), fire-and-forget, so
-        # it may still be running when the mission itself finishes. Placed as late as
-        # possible (after the Nav2 log fetch above) to give it the most wall-clock time
-        # before this best-effort pull-back. Missing result = not run yet / no red
-        # reaction today / Ollama not installed — never fails the job.
-        if: always()
-        run: |
-          source /opt/ros/jazzy/setup.bash
-          # install/setup.bash may not exist if an earlier step in this job's cascade
-          # was itself skipped (e.g. nvpmodel blocked everything upstream) — `|| true`
-          # here (not relying on set -e's exact && short-circuit semantics) guarantees
-          # this line never aborts the step either way.
-          [ -f install/setup.bash ] && source install/setup.bash || true
-          source ~/fleet-env/bin/activate
-          python -m tools.mission2_run --ingest-vlm-canary || true
-
       - name: Upload mission evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -711,7 +707,6 @@ jobs:
             /tmp/hil_stage/mission2_run.log
             /tmp/hil_stage/mission2.out
             /tmp/hil_stage/nav2_container_*.log
-            /tmp/hil_stage/vlm_canary_last_result.json
             reports/photos/*.png
             reports/failure_bags/**
           if-no-files-found: warn

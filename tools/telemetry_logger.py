@@ -50,7 +50,7 @@ RUNS_COLUMNS = {
     # cross-contaminates rows logged within the same second of each other (e.g. mission2's
     # 3 legs, judged in one tight loop with no meaningful delay — confirmed all sharing one
     # identical %Y-%m-%dT%H:%M:%S timestamp, so each leg's PDF section showed every OTHER
-    # leg's photos/VLM-canary text too). NULL on rows/scenarios that don't populate it
+    # leg's photos too). NULL on rows/scenarios that don't populate it
     # (bedroom_nav/mission1) — those keep using the time-window fallback, unaffected.
     "photos": "TEXT",
 }

@@ -377,224 +377,6 @@ def test_pull_photos_from_paths_empty_list_makes_no_scp_call(monkeypatch, tmp_pa
     assert ex._pull_photos_from_paths([]) == []
 
 
-# ── On-device VLM canary — classifies ON THE JETSON itself (2026-07-31) ─────────────────────
-def test_jetson_executor_spawns_own_vlm_canary_flag_is_true():
-    assert JetsonExecutor.spawns_own_vlm_canary is True
-
-
-def test_spawn_vlm_warmup_on_jetson_dispatches_ssh_command(monkeypatch):
-    monkeypatch.setenv('HIL_IMAGE', 'ghcr.io/sdfinn/autonomous-fleet-testbed:deadbeef')
-    monkeypatch.setattr(mission2_run_module.JetsonExecutor, '_require_image_local',
-                        lambda self: None)
-    captured = {}
-
-    def fake_run(cmd, **kwargs):
-        captured['cmd'] = cmd
-        return subprocess.CompletedProcess(cmd, returncode=0, stdout='', stderr='')
-    monkeypatch.setattr(subprocess, 'run', fake_run)
-
-    ex = JetsonExecutor('10.42.0.217', '/tmp/hil_stage')
-    ex.spawn_vlm_warmup()
-
-    assert captured['cmd'][:2] == ['ssh', '-o']
-    assert 'mike@10.42.0.217' in captured['cmd']
-    assert 'python3 -m tools.vlm_canary --warm' in captured['cmd'][-1]
-    assert 'nohup' in captured['cmd'][-1]
-
-
-def test_spawn_vlm_warmup_on_jetson_logs_warning_on_failure_without_raising(monkeypatch):
-    monkeypatch.setenv('HIL_IMAGE', 'ghcr.io/sdfinn/autonomous-fleet-testbed:deadbeef')
-    monkeypatch.setattr(mission2_run_module.JetsonExecutor, '_require_image_local',
-                        lambda self: None)
-
-    def _boom(*a, **k):
-        raise OSError('no such file or directory')
-    monkeypatch.setattr(subprocess, 'run', _boom)
-
-    ex = JetsonExecutor('10.42.0.217', '/tmp/hil_stage')
-    ex.spawn_vlm_warmup()  # must not raise
-
-
-def test_spawn_vlm_canary_on_jetson_dispatches_ssh_with_remote_path(monkeypatch):
-    monkeypatch.setenv('HIL_IMAGE', 'ghcr.io/sdfinn/autonomous-fleet-testbed:deadbeef')
-    monkeypatch.setattr(mission2_run_module.JetsonExecutor, '_require_image_local',
-                        lambda self: None)
-    captured = {}
-
-    def fake_run(cmd, **kwargs):
-        captured['cmd'] = cmd
-        return subprocess.CompletedProcess(cmd, returncode=0, stdout='', stderr='')
-    monkeypatch.setattr(subprocess, 'run', fake_run)
-
-    ex = JetsonExecutor('10.42.0.217', '/tmp/hil_stage')
-    leg = _leg(photos=['/root/fleet-ci-data/photos/mission2_reaction_red_1.png'],
-               reaction_events=[{'color': 'red', 'reaction': 'photo_then_stop',
-                                 'truth_xy': None}])
-    ex._spawn_vlm_canary_on_jetson(leg)
-
-    assert 'mike@10.42.0.217' in captured['cmd']
-    remote_cmd = captured['cmd'][-1]
-    assert 'python3 -m tools.vlm_canary' in remote_cmd
-    assert '~/fleet-ci-data/photos/mission2_reaction_red_1.png red' in remote_cmd
-    assert 'nohup' in remote_cmd
-
-
-def test_spawn_vlm_canary_on_jetson_does_nothing_without_a_red_reaction(monkeypatch):
-    monkeypatch.setenv('HIL_IMAGE', 'ghcr.io/sdfinn/autonomous-fleet-testbed:deadbeef')
-    monkeypatch.setattr(mission2_run_module.JetsonExecutor, '_require_image_local',
-                        lambda self: None)
-
-    def _boom(*a, **k):
-        raise AssertionError('must not spawn when there was no red reaction')
-    monkeypatch.setattr(subprocess, 'run', _boom)
-
-    ex = JetsonExecutor('10.42.0.217', '/tmp/hil_stage')
-    leg = _leg(photos=['/home/mike/fleet-ci-data/photos/mission2_marker_1.png'],
-               reaction_events=[])
-    ex._spawn_vlm_canary_on_jetson(leg)  # must not raise
-
-
-def test_spawn_vlm_canary_on_jetson_logs_warning_on_failure_without_raising(monkeypatch):
-    monkeypatch.setenv('HIL_IMAGE', 'ghcr.io/sdfinn/autonomous-fleet-testbed:deadbeef')
-    monkeypatch.setattr(mission2_run_module.JetsonExecutor, '_require_image_local',
-                        lambda self: None)
-
-    def _boom(*a, **k):
-        raise OSError('no such file or directory')
-    monkeypatch.setattr(subprocess, 'run', _boom)
-
-    ex = JetsonExecutor('10.42.0.217', '/tmp/hil_stage')
-    leg = _leg(photos=['/home/mike/fleet-ci-data/photos/mission2_reaction_red_1.png'],
-               reaction_events=[{'color': 'red', 'reaction': 'photo_then_stop',
-                                 'truth_xy': None}])
-    ex._spawn_vlm_canary_on_jetson(leg)  # must not raise
-
-
-def test_run_mission2_spawns_canary_on_jetson_before_pulling_photos_back(monkeypatch, tmp_path):
-    """The on-Jetson spawn must see the ORIGINAL remote path — it has to fire before
-    _pull_photos_from_paths overwrites leg['photos'] with workstation-local copies."""
-    monkeypatch.setenv('HIL_IMAGE', 'ghcr.io/sdfinn/autonomous-fleet-testbed:deadbeef')
-    legs = [_leg(reaction_events=[{'color': 'red', 'reaction': 'photo_then_stop',
-                                   'truth_xy': None}],
-                 photos=['/home/mike/fleet-ci-data/photos/mission2_reaction_red_1.png'])]
-    seen_paths = []
-
-    def fake_run(cmd, **kwargs):
-        if cmd[0] == 'timeout':
-            return subprocess.CompletedProcess(cmd, returncode=0,
-                                                stdout=_result_stdout(legs), stderr='')
-        return subprocess.CompletedProcess(cmd, returncode=0, stdout='', stderr='')
-
-    def fake_spawn(self, leg):
-        seen_paths.extend(leg['photos'])
-
-    def fake_pull(self, paths):
-        return ['local/pulled.png' for _ in paths]
-
-    monkeypatch.setattr(subprocess, 'run', fake_run)
-    monkeypatch.setattr(mission2_run_module.JetsonExecutor, '_spawn_vlm_canary_on_jetson',
-                        fake_spawn)
-    monkeypatch.setattr(mission2_run_module.JetsonExecutor, '_pull_photos_from_paths',
-                        fake_pull)
-    ex = JetsonExecutor('10.42.0.217', str(tmp_path))
-
-    result = ex.run_mission2()
-
-    assert seen_paths == ['/home/mike/fleet-ci-data/photos/mission2_reaction_red_1.png']
-    assert result[0]['photos'] == ['local/pulled.png']
-
-
-def test_run_mission2_skips_workstation_side_canary_for_jetson_executor(monkeypatch):
-    """The top-level run_mission2() must not ALSO spawn a workstation-side canary for a
-    Jetson-executed leg — JetsonExecutor already classified it, on-device, itself."""
-    monkeypatch.setattr(mission2_run_module, '_judge_and_log_leg', lambda *a, **k: True)
-    monkeypatch.setattr(mission2_run_module.time, 'sleep', lambda s: None)
-
-    def _boom(*a, **k):
-        raise AssertionError('workstation-side canary must not fire for a Jetson executor')
-    monkeypatch.setattr(mission2_run_module, '_maybe_spawn_vlm_canary', _boom)
-
-    class FakeJetsonExecutor:
-        spawns_own_vlm_canary = True
-
-        def run_mission2(self):
-            return [_leg(), _leg(), _leg()]
-
-    ok = run_mission2(FakeJetsonExecutor(), _FakeBallOps(concurrent=False), (1.2, 3.9), hold_s=0)
-    assert ok is True
-
-
-# ── Ingest the on-Jetson canary result back into the workstation's real DB (2026-07-31) ─────
-def test_ingest_vlm_canary_from_jetson_logs_result_with_photo_dir_path(
-        monkeypatch, tmp_path):
-    """Regression test for the 2026-08-01 finding: HIL PDF reports never showed the
-    on-device VLM canary text, even though the canary genuinely ran and was ingested.
-    Root cause — `ingest_vlm_canary_from_jetson` globbed `state_dir` for the local photo,
-    but the leg's OWN `photos` telemetry column (which find_vlm_canary_results() joins
-    against) is always PHOTO_DIR-based (`_pull_photos_from_paths`'s `dest = PHOTO_DIR /
-    base`) — a real photo can exist in BOTH directories (state_dir gets a `cp -f`'d
-    duplicate) with the SAME basename but a DIFFERENT absolute path string, and the exact-
-    string join silently found nothing. The logged photo_path must match PHOTO_DIR, not
-    state_dir, even when state_dir also has a copy — proven here by giving each directory
-    a DIFFERENT basename's file, so only the correct one satisfies the assertion."""
-    import json as _json
-    import sqlite3
-
-    from tools.mission2_run import ingest_vlm_canary_from_jetson
-    photo_dir = tmp_path / 'photo_dir'
-    photo_dir.mkdir()
-    state_dir = tmp_path / 'state_dir'
-    state_dir.mkdir()
-    monkeypatch.setattr(mission2_run_module, 'PHOTO_DIR', photo_dir)
-
-    photo_dir_red_photo = photo_dir / "mission2_reaction_red_20260731_080109.png"
-    photo_dir_red_photo.write_bytes(b'fake png bytes')
-    # A DIFFERENT file in state_dir — proves the fix doesn't just happen to pick
-    # whichever directory a naive glob-both-and-merge would find first.
-    (state_dir / "mission2_reaction_red_20260731_099999.png").write_bytes(b'wrong copy')
-
-    db = str(tmp_path / "t.db")
-    remote_json_local_copy = state_dir / 'vlm_canary_last_result.json'
-
-    def fake_scp(cmd, **kwargs):
-        # Simulate a successful scp by writing the file scp would have pulled back.
-        remote_json_local_copy.write_text(_json.dumps({
-            'run_context': 'red',
-            'photo_path': '/home/mike/fleet-ci-data/photos/mission2_reaction_red_x.png',
-            'model_name': 'moondream:1.8b', 'answer': 'a red ball', 'error': None,
-        }))
-        return subprocess.CompletedProcess(cmd, returncode=0, stdout='', stderr='')
-    monkeypatch.setattr(subprocess, 'run', fake_scp)
-
-    ingest_vlm_canary_from_jetson('192.168.1.86', state_dir=str(state_dir), db_path=db)
-
-    conn = sqlite3.connect(db)
-    row = conn.execute(
-        "SELECT run_context, photo_path, answer FROM vlm_canary_log").fetchone()
-    conn.close()
-    # photo_path must be the PHOTO_DIR path — the same one _pull_photos_from_paths wrote
-    # into the leg's `photos` telemetry column — NOT the Jetson-side path the JSON
-    # reported, and NOT state_dir's own copy either.
-    assert row == ('red', str(photo_dir_red_photo), 'a red ball')
-
-
-def test_ingest_vlm_canary_from_jetson_no_op_when_scp_fails(monkeypatch, tmp_path):
-    """No result yet (still running, no red reaction today, Ollama not installed) is
-    not an error — must not raise, must not write anything."""
-    import os
-
-    from tools.mission2_run import ingest_vlm_canary_from_jetson
-    db = str(tmp_path / "t.db")
-
-    def fake_scp(cmd, **kwargs):
-        return subprocess.CompletedProcess(cmd, returncode=1, stdout='', stderr='no such file')
-    monkeypatch.setattr(subprocess, 'run', fake_scp)
-
-    ingest_vlm_canary_from_jetson('192.168.1.86', state_dir=str(tmp_path), db_path=db)
-
-    assert not os.path.exists(db)  # log_vlm_canary_result (and its init_db) never ran
-
-
 # ── Failure-bag scp (unaffected by the Piece 9 rewrite — still a log-text regex scrape) ─────
 def test_pull_failure_bags_scps_the_directory_recursively(monkeypatch, tmp_path):
     """S17 Piece 3: a 'failure bag kept: <path>' log line must scp -r the whole bag
@@ -823,7 +605,6 @@ def test_run_mission2_operator_mode_never_starts_the_choreography_thread(monkeyp
     monkeypatch.setattr(mission2_run_module.time, 'sleep', lambda s: None)
 
     class FakeExecutor:
-        spawns_own_vlm_canary = False
 
         def run_mission2(self):
             return [_leg(), _leg(), _leg()]
@@ -862,7 +643,6 @@ def test_run_mission2_operator_mode_populates_ground_truth_log(monkeypatch):
     monkeypatch.setattr(mission2_run_module, '_judge_and_log_leg', fake_judge)
 
     class FakeExecutor:
-        spawns_own_vlm_canary = False
 
         def run_mission2(self):
             return [_leg(), _leg(), _leg()]
@@ -907,7 +687,6 @@ def test_run_mission2_gz_mode_starts_and_joins_the_choreography_thread(monkeypat
     monkeypatch.setattr(mission2_run_module.time, 'sleep', lambda s: None)
 
     class FakeExecutor:
-        spawns_own_vlm_canary = False
 
         def run_mission2(self):
             return [_leg(), _leg(), _leg()]
@@ -927,7 +706,6 @@ def test_run_mission2_judges_all_three_legs_in_declared_order(monkeypatch):
     monkeypatch.setattr(mission2_run_module.time, 'sleep', lambda s: None)
 
     class FakeExecutor:
-        spawns_own_vlm_canary = False
 
         def run_mission2(self):
             return [_leg(), _leg(), _leg()]
@@ -944,7 +722,6 @@ def test_run_mission2_returns_false_if_any_leg_fails(monkeypatch):
     monkeypatch.setattr(mission2_run_module.time, 'sleep', lambda s: None)
 
     class FakeExecutor:
-        spawns_own_vlm_canary = False
 
         def run_mission2(self):
             return [_leg(), _leg(), _leg()]
@@ -974,106 +751,6 @@ def test_run_mission2_waits_before_stopping_the_gt_thread(monkeypatch):
     sleep_idx = finally_src.index('time.sleep(2.5)')
     stop_idx = finally_src.index('stop_evt.set()')
     assert sleep_idx < stop_idx                              # sleep happens BEFORE stop_evt.set()
-
-
-def test_spawn_vlm_warmup_spawns_detached_warm_process(monkeypatch):
-    captured = {}
-
-    def fake_popen(cmd, **kwargs):
-        captured['cmd'] = cmd
-        captured['kwargs'] = kwargs
-        return None
-    monkeypatch.setattr(mission2_run_module.subprocess, 'Popen', fake_popen)
-
-    mission2_run_module._spawn_vlm_warmup()
-
-    assert captured['cmd'] == [mission2_run_module.sys.executable, '-m',
-                                'tools.vlm_canary', '--warm']
-    assert captured['kwargs']['start_new_session'] is True
-    assert captured['kwargs']['stdout'] == mission2_run_module.subprocess.DEVNULL
-    assert captured['kwargs']['stderr'] == mission2_run_module.subprocess.DEVNULL
-
-
-def test_spawn_vlm_warmup_logs_warning_on_spawn_failure_without_raising(monkeypatch):
-    def _boom(cmd, **kwargs):
-        raise OSError('no such file or directory')
-    monkeypatch.setattr(mission2_run_module.subprocess, 'Popen', _boom)
-
-    mission2_run_module._spawn_vlm_warmup()  # must not raise
-
-
-def test_maybe_spawn_vlm_canary_spawns_detached_process_on_red_reaction(monkeypatch):
-    captured = {}
-
-    def fake_popen(cmd, **kwargs):
-        captured['cmd'] = cmd
-        captured['kwargs'] = kwargs
-        return None
-    monkeypatch.setattr(mission2_run_module.subprocess, 'Popen', fake_popen)
-
-    leg = _leg(photos=['/tmp/red_reaction_red_20260730_120000.png'],
-               reaction_events=[{'color': 'red', 'reaction': 'photo_then_stop',
-                                 'truth_xy': None}])
-    mission2_run_module._maybe_spawn_vlm_canary('red', leg)
-
-    assert captured['cmd'][:3] == [mission2_run_module.sys.executable, '-m', 'tools.vlm_canary']
-    assert captured['cmd'][3] == '/tmp/red_reaction_red_20260730_120000.png'
-    assert captured['cmd'][4] == 'red'
-    assert captured['kwargs']['start_new_session'] is True
-
-
-def test_maybe_spawn_vlm_canary_does_nothing_without_a_red_reaction(monkeypatch):
-    def _boom(cmd, **kwargs):
-        raise AssertionError('must not spawn when there was no red reaction')
-    monkeypatch.setattr(mission2_run_module.subprocess, 'Popen', _boom)
-
-    leg = _leg(photos=['/tmp/mission2_marker_20260730_120000.png'], reaction_events=[])
-    mission2_run_module._maybe_spawn_vlm_canary('no_ball', leg)  # must not raise
-
-
-def test_maybe_spawn_vlm_canary_ignores_yellow_reactions(monkeypatch):
-    def _boom(cmd, **kwargs):
-        raise AssertionError('must not spawn for a yellow-only reaction')
-    monkeypatch.setattr(mission2_run_module.subprocess, 'Popen', _boom)
-
-    leg = _leg(photos=['/tmp/yellow_reaction_yellow_20260730_120000.png'],
-               reaction_events=[{'color': 'yellow', 'reaction': 'photo_then_home',
-                                 'truth_xy': None}])
-    mission2_run_module._maybe_spawn_vlm_canary('yellow', leg)  # must not raise
-
-
-def test_maybe_spawn_vlm_canary_logs_warning_on_spawn_failure_without_raising(monkeypatch):
-    def _boom(cmd, **kwargs):
-        raise OSError('no such file or directory')
-    monkeypatch.setattr(mission2_run_module.subprocess, 'Popen', _boom)
-
-    leg = _leg(photos=['/tmp/red_reaction_red_20260730_120000.png'],
-               reaction_events=[{'color': 'red', 'reaction': 'photo_then_stop',
-                                 'truth_xy': None}])
-    mission2_run_module._maybe_spawn_vlm_canary('red', leg)  # must not raise
-
-
-def test_run_mission2_calls_maybe_spawn_vlm_canary_once_per_leg(monkeypatch):
-    """Integration check: run_mission2() itself wires the hook in, for every leg —
-    doesn't assert on judging/telemetry, which the existing run_mission2 tests already
-    cover; monkeypatches _judge_and_log_leg exactly like
-    test_run_mission2_operator_mode_never_starts_the_choreography_thread does."""
-    calls = []
-    monkeypatch.setattr(mission2_run_module, '_judge_and_log_leg', lambda *a, **k: True)
-    monkeypatch.setattr(mission2_run_module, '_maybe_spawn_vlm_canary',
-                        lambda name, leg: calls.append(name))
-    monkeypatch.setattr(mission2_run_module.time, 'sleep', lambda s: None)
-
-    class FakeExecutor:
-        spawns_own_vlm_canary = False
-
-        def run_mission2(self):
-            return [_leg(), _leg(), _leg()]
-
-    ok = run_mission2(FakeExecutor(), _FakeBallOps(concurrent=False), (1.2, 3.9), hold_s=0)
-    assert ok is True
-    assert calls == ['no_ball', 'yellow', 'red']
-
 
 
 # ── One detector everywhere (2026-11-23) ────────────────────────────────────────────────────

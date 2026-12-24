@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bench smoke-test result logging: one row per tools/smoke_test.py run into FLEET_DB.
 
-Isolated-table convention, same shape as coverage_log.py/diagnosis_log.py/
-vlm_canary.py — smoke_test_runs is NEVER read by baseline_monitor.check_run() (drift
+Isolated-table convention, same shape as coverage_log.py/diagnosis_log.py —
+smoke_test_runs is NEVER read by baseline_monitor.check_run() (drift
 tracking only reads the runs/steps mission-telemetry tables); a bench smoke test is a
 driver-layer sanity check, not a mission, and must never be able to move a drift
 baseline.

@@ -1,6 +1,7 @@
 #!/bin/bash
-# SessionStart hook: prints the dashboard-start command + fleet status to the
-# HUMAN user's terminal, not just Claude's context.
+# SessionStart hook: prints the Release 2 to-do table, last session's recap, the
+# dashboard-start command and fleet status to the HUMAN user's terminal, not just
+# Claude's context.
 #
 # Plain stdout from a SessionStart hook is only added to Claude's context, never
 # shown to the user (confirmed against Claude Code's hooks docs, 2026-07-29 — a
@@ -45,17 +46,30 @@ Next (in order):
 $(section "$NOTES" "Next (in order)")"
 fi
 
+# --- The Release 2 to-do table (2026-12-23, Mike: "always show the 19 point release 2
+# todo table when I first start claude") --- read from the plan by release2_todo.sh,
+# shown FIRST so it is on screen however long the recap is. Never stops a session.
+TODO_MSG=$("$(dirname "$0")/release2_todo.sh" 2>/dev/null || echo "Release 2 to-do: could not be read (run .claude/hooks/release2_todo.sh by hand)")
+
 FULL_MSG="${DASH_MSG}
 ${COV_MSG}
 
 ${FLEET_MSG}"
-USER_MSG="$FULL_MSG"
-CLAUDE_MSG="$FULL_MSG"
+USER_MSG="${TODO_MSG}
+
+${FULL_MSG}"
+CLAUDE_MSG="${FULL_MSG}
+
+${TODO_MSG}"
 if [ -n "$RECAP" ]; then
-  USER_MSG="${RECAP}
+  USER_MSG="${TODO_MSG}
+
+${RECAP}
 
 ${FULL_MSG}"
   CLAUDE_MSG="${FULL_MSG}
+
+${TODO_MSG}
 
 SESSION RECAP -- standing request from Mike (2026-11-19): begin your FIRST reply of this
 session by reading this back to him without being asked -- what we did last time, what

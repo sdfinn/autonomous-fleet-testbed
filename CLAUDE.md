@@ -86,134 +86,95 @@ Sign-off is all 19. Removed: joystick, describer. To Release 3: start anywhere, 
 builder, WiFi camera, plain English. The house is one story, no steps. Demo video
 skipped for now.
 
-**2026-11-23 session: item A done, item B merged, first floor runs on all of it.**
-Detail: `docs/sessions/2026-11-23.md` (16 sections), `docs/detection-history.md`.
-- **Evening: Release 1's code is in (`e9ddb2c`, `b3a3d4c`); NO floor run on it yet.**
-  (a) **A lost link no longer stops a mission:** `ROBOT_BOOT_LINK_LOSS=carry_on` is the
-  default (no operator watch, SIGHUP ignored, the script writes `console_<ts>.log` and a
-  `tail` shows it); `pause` is the rule of 2026-11-19. While the link is down NOTHING
-  remote can stop the robot. Proven on the stand: SSH killed mid-drive, all still
-  running 26 s later. (b) **Mast video on every run** (`tools/mast_record.py`,
-  `mast_<ts>.avi`, stopped last). (c) **Reaction rule in seconds:** in range 0.3 s of
-  picture time, 2+ messages (`missions.ReactionRule`). (d) **Start-pose check**
-  (`start_pose.py`): share of lidar points that land on the map from the believed
-  pose, pass mark 75%, calibrated on real scans (home 0.90/0.98; 30 cm sideways
-  0.26/0.44); blind to a shift ALONG the hallway. It refused a stand run (18%): the
-  stand must be ON THE HOME SPOT or `ROBOT_BOOT_NO_START_POSE_CHECK=1`. (e)
-  **`python -m tools.pull_robot_runs`** brings the Jetson's `real_robot` rows here (60
-  so far); `sim_vs_real_comparison` compares by `runner_type`: simulator 95-96%, real
-  robot 85/85/75% (no ball/red/yellow). A new kind of row needs
-  `tools/validate_telemetry.py` to know it (CI's report stages went red). (f) **BR-03
-  has a test** (`test_recovery_timeout`); the traceability gate enforces. (g) **The
-  "day" rename is done:** `tools/mission2_run.py`, `mission_runner --mission2`,
-  `MISSION2_RESULT:`, `hil_stage.sh mission2`, `MISSION2_HOLD_S`.
-- **Floor, afternoon (`reports/robot_boot_20261123_*`):** a full Mission 2 on the merged
-  code; past a box against the door jamb twice (38 cm planning circle, Mike's number;
-  re-planning every second). **The first box run TOUCHED the box:** Nav2's pause to
-  recover made the obstacle guard release with the box still there (it only checked
-  while a speed was asked for), the robot crept 4 cm, 1 cm, 0 cm, then turned into it.
-  Fixed (`path_guard.py`): a hold lasts until the zone that caused it is clear, and a
-  turn on the spot is held for anything inside the circle the corners sweep + 3 cm,
-  ignoring returns inside the robot's own outline (the real lidar sees the robot
-  0.03 m from its center; the simulated one never does: found by REPLAYING the real
-  bags through the new logic before the floor). Not yet shown on the floor against a
-  box that truly blocks.
+**The brain in this repo (Release 2 item 1, started 2026-12-23; the CI step has not
+run yet).** Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
+- **Code:** `brain/brain_loop.py` and `brain/selftest.py` (plain Python, no packages;
+  a copy of both travels inside every brain release package, under its checksums),
+  `tools/brain_package.py` (`rebuild` a package under a new name, `check` its files),
+  `scripts/brain_selftest.sh` (runs a package's self-test on this machine).
+- **Outside the repo, never in git:** `~/fleet-ci-data/brain/brain-r2.0/` on both
+  machines (the network file is private) and, on the Jetson,
+  `~/fleet-ci-data/brain/llama-b12870/` (`llama-server` and its libraries, copied from
+  `~/slm-test/build/bin`).
+- **`brain-r2.0` is the inherited `brain-r1` rebuilt:** 924 of 924 orders the same as
+  recorded (workstation); quick self-test on the Jetson 93 of 93, about 0.55 s a
+  decision, scenes read at about 2,200 tokens a second.
+- **CI's Jetson stage runs the quick self-test before the HIL stack comes up.** It
+  also fails a run that read scenes slower than 1,200 tokens a second: on the
+  processor the answers are the same and only the speed tells. The workstation's
+  `llama-server` finds CUDA only with the slm project's Python libraries
+  (`BRAIN_EXTRA_LIBS`); without them it runs on the processor (about 550).
+- **The describer canary is gone** (`tools/vlm_canary.py`, its CI step, its hooks in
+  `mission2_run.py` and the report; last commit that has it: `b73f1ce`). The Ollama
+  service is still installed and enabled on the Jetson (Mike's to switch off);
+  `tools/agentic_loop.py` still uses Ollama on the workstation.
+- **The brain decides nothing in a mission yet.** Still owed in item 1: the brain
+  log-only beside the robot's software, and the memory reading with everything loaded.
+
+**Durable facts from the 2026-11-22 and 2026-11-23 sessions** (the full paragraphs are
+in `docs/claude-history.md`, "Moved from CLAUDE.md 2026-12-23"; per-session detail in
+`docs/sessions/2026-11-22.md`, `2026-11-23.md`, `docs/detection-history.md`):
+- **A lost link does not stop a mission:** `ROBOT_BOOT_LINK_LOSS=carry_on` is the
+  default (console in `console_<ts>.log`); `pause` is the rule of 2026-11-19. While the
+  link is down NOTHING remote can stop the robot.
+- **Every run records mast video** (`tools/mast_record.py`). **A floor "go" means with
+  video and monitoring.**
+- **Start-pose check** (`start_pose.py`): share of lidar points on the map from the
+  believed pose, pass mark 75% (home 0.90/0.98; 30 cm sideways 0.26/0.44); blind to a
+  shift ALONG the hallway. A stand run needs the stand ON THE HOME SPOT or
+  `ROBOT_BOOT_NO_START_POSE_CHECK=1`.
+- **Reaction rule in seconds:** in range 0.3 s of picture time, 2+ messages
+  (`missions.ReactionRule`). The mission script reacts only to a HAZARD with a trusted
+  distance (`nav_fleet/detection.py`; `OBJECTS` is the table of classes missions act on).
+- **`python -m tools.pull_robot_runs`** brings the Jetson's `real_robot` rows here;
+  `sim_vs_real_comparison` compares by `runner_type`. A new kind of row needs
+  `tools/validate_telemetry.py` to know it.
+- **Obstacle guard** (`path_guard.py`): a hold lasts until the zone that caused it is
+  clear; a turn on the spot is held for anything inside the circle the corners sweep
+  + 3 cm, ignoring returns inside the robot's own outline (the real lidar sees the
+  robot 0.03 m from its center; the simulated one never does). Not shown on the floor
+  against a box that truly blocks.
+- **Going around things (merged PR #6):** lidar marking in the planner's costmap
+  (`max_obstacle_height` set; Nav2's default 0.0 discards every point),
+  `navigate_to_pose_recovery.xml` (re-plan every second; back up, wait, spin; 6
+  tries), 38 cm planning circle, 10 s stand-still limit with `PoseProgressChecker`.
 - **The robot's own messaging is on loopback** (`CYCLONEDDS_SCOPE=local`, set by
-  `robot_boot.sh` for both halves; CI's Jetson stage stays on the network). The
-  Jetson's WiFi address changed mid-mission again (2026-11-20, 2026-11-23) and the
-  processes could no longer hear each other. PROVEN on the stand the same evening: a
-  run carried on through 35 s with the WiFi switched off, no messaging error in any
-  log.
-- **A floor "go" means with video (mast camera) and monitoring.**
-- **RF-DETR (`object_detector`) is the only detector**: real robot, local simulator,
-  CI's simulator stage, CI's Jetson stage, all three smoke-test paths. The hand-written
-  color detector, its two color profiles, two calibration tools and their tests are
-  deleted (last commit that has them: `7996135`).
-- **Where it runs.** On the Jetson: OUTSIDE the container, on the GPU (TensorRT):
-  started by `robot_boot.sh` (always; not ready within 60 s = no mission) and by
-  `hil_stage.sh run` (stopped by `teardown`). On the workstation: started by
-  `sim_launch.py` / `sensors_only_launch.py object_detector:=true`, ONNX Runtime on
-  the processor, about 70 ms a picture. The container starts no detector.
+  `robot_boot.sh`; CI's Jetson stage stays on the network): the Jetson's WiFi address
+  changes mid-mission.
+- **RF-DETR small (`object_detector`) is the only detector,** everywhere (Mike,
+  2026-11-22: RF-DETR for production, YOLO for comparison only; Ultralytics is
+  AGPL-3.0: keep it out of tracked code, the image and CI, `~/detect-exp-env`). On the
+  Jetson it runs OUTSIDE the container on the GPU (TensorRT, engine built on the
+  Jetson from ONNX; 96 pictures a second, the camera's 10 is the limit), started by
+  `robot_boot.sh` (not ready in 60 s = no mission) and `hil_stage.sh run`. On the
+  workstation: ONNX Runtime on the processor, 8 threads, about 80 ms a picture
+  (`rfdetr_backends.ONNX_THREADS`), started by `sim_launch.py` /
+  `sensors_only_launch.py object_detector:=true`. `ROBOT_BOOT_RFDETR=<file>` names
+  another model file. The hand-written color detector is deleted (last commit that
+  has it: `7996135`).
 - **Needed outside the repo on the workstation (CI runner):**
-  `~/fleet-ci-data/models/rfdetr-small.onnx`, and ONNX Runtime for the SYSTEM Python
-  (`ros2 launch` starts nodes with `/usr/bin/python3`, not `fleet-env`):
+  `~/fleet-ci-data/models/rfdetr-small.onnx`, and ONNX Runtime for the SYSTEM Python:
   `/usr/bin/python3 -m pip install --user --break-system-packages --no-deps onnxruntime`
   (`--no-deps` so it cannot shadow ROS's protobuf). CI's simulator stage checks both.
-- **A pretrained network finds Gazebo's plain spheres** ("sports ball" 0.73-0.94,
-  0.5-2.5 m) and the real camera's color bands fit Gazebo's colors; only the distance
-  constant differs (`config/detector_rfdetr_gazebo.yaml`).
-- **`nav_fleet/detection.py`**: what mission logic is given about an object (class,
-  confidence, kind known/hazard/unknown, bearing, distance and its source). Same
-  fields and kinds as wayfarer's reader, written here, no import either way. The
-  mission script reacts only to a HAZARD with a trusted distance. `OBJECTS` there is
-  the table of classes missions may act on.
-- **The first-drive stall in CI (six times since 2026-11-20) is FIXED: `FollowPath.stateful:
-  false`.** Cause, from Nav2's source (Regulated Pure Pursuit 1.3.12) and a recording:
-  the follower latched "position reached" the one time its own distance to the goal was
-  under `xy_goal_tolerance` (0.144 m against 0.150), stopped driving for good, the robot
-  ended 0.163 m out, the goal checker never saw it inside, and they waited for each
-  other until "Failed to make progress" while the robot swung left-right on the spot.
-  6 stalls in 14 first drives before, 0 in 13 after. `max_angular_accel: 10.0` only made
-  it likelier. Pinned by `tests/test_nav2_params.py`. NOT yet run on the floor.
+- **Confidence is not correctness, and a detector never says "unknown object"** (a
+  yellow ball was "orange" at 0.92). Class names stay the detector's own labels
+  ("sports ball"); `yellow_ball`/`red_ball` keep the underscore. A pretrained network
+  finds Gazebo's plain spheres; only the distance constant differs
+  (`config/detector_rfdetr_gazebo.yaml`). Detections are about 0.9 s behind the
+  picture during a real mission: unexplained.
+- **`FollowPath.stateful: false`** fixed the first-drive stall in CI (the follower
+  latched "position reached" 6 mm inside its tolerance and waited forever); pinned by
+  `tests/test_nav2_params.py`.
 - **To make a local run behave like CI, run it WITHOUT A DISPLAY:**
-  `env -u DISPLAY -u XAUTHORITY -u WAYLAND_DISPLAY <command>`. The CI service has none,
-  so Gazebo renders camera and lidar in software there; with a display the graphics
-  card does it and the stall above never reproduced locally.
+  `env -u DISPLAY -u XAUTHORITY -u WAYLAND_DISPLAY <command>` (CI renders in software).
 - **`nav_runner.py` logs where the robot stood on any goal Nav2 does not complete**
   (`describe_failed_goal`): read that line first, in CI or on the floor.
-- **ONNX Runtime's defaults used about 16 cores** for the detector on the workstation;
-  now 8 threads, no spinning: 80 ms a picture, 5 cores (`rfdetr_backends.ONNX_THREADS`).
-- **The smoke test's lidar check compares like with like** (`expected_lidar_range`:
-  known distance minus the lidar's forward position minus the ball's radius, both
-  modes). Simulator reads 0.656 m against an expected 0.657. The bench prompt now gives
-  the distance from the robot's FRONT EDGE (24.5 inches). Bench mode not re-run.
-- **Item B: cause found and fixed (merged PR #6).** The robot never went around anything for two reasons, both standard Nav2
-  settings: (1) the global costmap's lidar source had no `max_obstacle_height` (Nav2's
-  default 0.0 discards every point above the floor), so the planner only knew the saved
-  map; (2) the one-shot tree planned once per goal. `BackUp`/`Spin` SUCCEED in the
-  simulator (spawn pose, after a drive, after a costmap clear): "Pose Goes Off Grid" is
-  a pose outside the behavior server's copy of the local costmap, very likely the local
-  costmap's old `map` frame (fixed 2026-08-12, never re-tested). On the branch: lidar
-  marking in the planner's costmap, `navigate_to_pose_recovery.xml` (re-plan every
-  second; back up, wait, spin; 6 tries), 10 s stand-still limit with
-  `PoseProgressChecker`, an explicit `behavior_server` section. Simulator: a box in
-  open floor is driven around in 19 s; a box with no way through ends the goal in
-  40-113 s with the robot clear. MERGED 2026-11-23 (`d6dc39c`) on Mike's instruction and run on the floor the same
-  afternoon (first bullet above).
-- **Removed switches:** `ROBOT_BOOT_SHADOW_DETECTOR`, `ROBOT_BOOT_DETECTOR`,
-  `HSV_CONFIG_FILE`, `BALL_DETECTOR`, launch arguments `hsv_config` / `ball_detector`.
-  `ROBOT_BOOT_RFDETR=<file>` now only names another model file.
-
+- **The smoke test's lidar check compares like with like** (`expected_lidar_range`);
+  the bench prompt gives the distance from the robot's FRONT EDGE (24.5 inches).
 - **Simulator harness:** attaching the Gazebo GUI PAUSES the simulation (un-pause
-  command in `src/nav_fleet/CLAUDE.md`); the mission tool no longer leaves a ball
-  behind when a mission dies and clears leftover balls at the start (it asks
-  `gz model --list`: Gazebo's remove call answers "true" for a model that is not there).
-- **`robot_boot.sh` shutdown race fixed:** cleanup no longer `wait`s for the operator
-  watch's waiter (if it had already exited, the `wait` never returned and nothing was
-  shut down; 6 of 8 under load before, 16 of 16 after). CI stage 1 has
-  `--timeout=180` per test and `timeout-minutes: 20`.
-
-**The NEXT list of 2026-11-23 is done** (floor run, `pull_robot_runs`, `r1-complete`). Class names
-stay the model's own labels ("sports ball"); `yellow_ball`/`red_ball` keep the underscore.
-
-**2026-11-22 session** (`docs/sessions/2026-11-22.md`, `docs/detection-history.md`; the
-full paragraph is in `docs/claude-history.md`, "Moved from CLAUDE.md 2026-11-23"):
-- **Detector decided (Mike): RF-DETR small for production, YOLO for comparison only, no
-  training for now.** RF-DETR is Apache-2.0 like this repo; Ultralytics YOLO26/YOLOE
-  are AGPL-3.0: keep them out of tracked code, the image and CI (`~/detect-exp-env`).
-- **Confidence is not correctness, and a detector never says "unknown object"** (a
-  yellow ball was "orange" at 0.92). `moondream` works as a second opinion with
-  "Describe this image." and answers NOTHING to a yes/no prompt.
-- **On the Jetson:** RF-DETR small 96 pictures a second on the GPU (TensorRT); the
-  camera's 10 a second is the limit; an engine is built ON the Jetson from ONNX.
-- **The hand-written detector's results reached the mission 3 s late** (a subscription
-  queue of 10 behind a slow consumer), which is why yellow never reacted. Detections
-  are still about 0.9 s behind the picture during a real mission: unexplained.
-- **First floor run with RF-DETR in control:** both reactions fired; the return from
-  yellow STALLED at the door frame (obstacle hold, 61 s, nothing followed: third time).
-- **Ollama today:** CI only (`tools/vlm_canary.py`, log-only); never in a real mission.
-- **Wayfarer (Mike, 2026-12-22):** neither project depends on the other; they learn
-  from each other. The detector stays a separate node from the brain.
+  command in `src/nav_fleet/CLAUDE.md`); the mission tool clears leftover balls at the
+  start (Gazebo's remove call answers "true" for a model that is not there).
+- CI stage 1 has `--timeout=180` per test and `timeout-minutes: 20`.
 
 **The floor ban of 2026-11-18 is lifted.** The motor board's stop-on-silence is proven on
 the real robot, wheels up: `tools/bench_stop_on_silence.py` PASS (0.45 s), `--legacy-t13`
@@ -321,7 +282,8 @@ Commit to CI only when the x86 pipeline is clean.
 - Python virtualenv: `~/fleet-env`; colcon workspace: `~/autonomous-fleet-testbed/`
 - `ros-jazzy-robot-localization` and `ros-jazzy-vision-msgs` required on BOTH the
   workstation and the Jetson.
-- Jetson: JetPack 7.2, CUDA 13.2, Ollama (`moondream:1.8b`) for the VLM canary.
+- Jetson: JetPack 7.2, CUDA 13.2; llama.cpp build b12870 for the brain
+  (`~/fleet-ci-data/brain/llama-b12870/`).
 
 ## Key Commands
 ```bash
@@ -368,7 +330,8 @@ scripts/robot_boot.sh                # real production mission path
   real robot, differing only by env vars (`use_sim_time`/`map`/
   self-report vs judged). Driver layer (`drivers_only_launch.py`: esp32_driver,
   lidar, camera, scan_masker, camera_relay, robot_state_publisher), the detector
-  (`object_detector`, needs the GPU) and Ollama run bare-metal on the Jetson. HIL judging/ball placement (`tools/mission2_harness.py`,
+  (`object_detector`, needs the GPU) and the brain's `llama-server` run bare-metal on
+  the Jetson. HIL judging/ball placement (`tools/mission2_harness.py`,
   Gazebo transport) stays workstation-side; the real robot self-reports PASS/FAIL.
 - **HIL always runs `use_sim_time=true`** — it is structurally blind to the
   real-driver code path (frames, RSP, IMU scaling, sign conventions). Only a real
@@ -409,7 +372,9 @@ scripts/robot_boot.sh                # real production mission path
 
 ## Directory Layout
 - `src/nav_fleet/` — ROS2 package; Nav2 launch gotchas in `src/nav_fleet/CLAUDE.md`.
-- `tools/` — telemetry DB, reports, harness, coverage log; see `tools/CLAUDE.md`.
+- `brain/` — the brain loop and the package self-test (no ROS, no packages).
+- `tools/` — telemetry DB, reports, harness, coverage log, `brain_package.py`; see
+  `tools/CLAUDE.md`.
 - `dashboard/app.py` — Streamlit dashboard; see `dashboard/CLAUDE.md`.
 - `scripts/` — `hil_stage.sh`, `robot_boot.sh`, `container_entrypoint.sh`,
   `regen_cyclonedds_config.sh`, install scripts, Isaac Sim scripts

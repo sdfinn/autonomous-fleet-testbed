@@ -2,11 +2,15 @@
 source =
     tools
     src/nav_fleet/nav_fleet
+    brain
 omit =
     # Hand-invoked hardware debug scripts (Mike, 2026-08-01 decision) — never
     # meant to be unit-tested, would only drag the headline number down.
     tools/direct_drive_test.py
     tools/ghcr_prune.py
+    # Needs llama-server and a brain release package: it runs for real on the
+    # Jetson in CI's stage 4 (scripts/brain_selftest.sh), never under pytest.
+    brain/selftest.py
 
 [report]
 show_missing = True
@@ -26,3 +30,6 @@ tools =
 nav_fleet =
     src/nav_fleet/nav_fleet
     */src/nav_fleet/nav_fleet
+brain =
+    brain
+    */brain

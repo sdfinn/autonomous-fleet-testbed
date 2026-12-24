@@ -48,9 +48,8 @@ def load_runs():
 @st.cache_data(ttl=30)
 def load_coverage_history():
     """Returns an empty DataFrame if coverage_runs doesn't exist yet (table is
-    created lazily by tools.coverage_log's first CI upload) — same guarded-query
-    pattern as tools.vlm_canary.find_vlm_canary_results for a table that may not
-    exist on a fresh/pre-feature DB."""
+    created lazily by tools.coverage_log's first CI upload): a guarded query for a
+    table that may not exist on a fresh/pre-feature DB."""
     conn = sqlite3.connect(DB_PATH)
     try:
         df = pd.read_sql('SELECT * FROM coverage_runs ORDER BY id ASC', conn)
@@ -464,8 +463,8 @@ with tab6:
     st.subheader('Code Coverage Trend')
     st.caption(
         'Logged by the coverage-report CI job (tools.coverage_log) — stage-1 (unit, '
-        'no ROS) and stage-2 (integration, live Gazebo, includes the mission2_run/ '
-        'VLM-canary path) are measured separately, then merged via `coverage combine` '
+        'no ROS) and stage-2 (integration, live Gazebo, includes the mission2_run '
+        'path) are measured separately, then merged via `coverage combine` '
         'for the real total. Pure-local, no third-party site (2026-08-01).'
     )
 

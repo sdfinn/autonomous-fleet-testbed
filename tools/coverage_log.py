@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Code coverage trend logging: one row per CI run into FLEET_DB (SQLite).
 
-Same DB, same isolated-table shape convention as diagnosis_log.py/vlm_canary.py — no
+Same DB, same isolated-table shape convention as diagnosis_log.py — no
 relation to the runs/steps mission-telemetry schema (RUNS_COLUMNS' migration registry
 exists for that table's many optional per-scenario columns; coverage is a handful of
 fixed numeric fields logged together every time, so it doesn't need that machinery).
@@ -87,7 +87,7 @@ def main():
     parser.add_argument("--commit-sha", default=None)
     parser.add_argument("--ci-run-number", type=int, default=None)
     # Explicit default=DB_PATH here (not read fresh inside main()) is fine — unlike
-    # vlm_canary.py's caution, this CLI always takes --db explicitly in CI, and tests
+    # an import-time default elsewhere, this CLI always takes --db explicitly in CI, and tests
     # pass --db directly too, so there's no monkeypatch-after-import path relying on a
     # fresh module-global read.
     parser.add_argument("--db", default=DB_PATH)

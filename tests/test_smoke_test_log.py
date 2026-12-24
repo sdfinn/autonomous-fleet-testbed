@@ -77,7 +77,7 @@ def test_cli_logs_a_row_via_db_flag(tmp_path):
 
 def test_smoke_test_runs_never_referenced_by_baseline_monitor():
     """Isolated-table guarantee (design spec) — smoke_test_runs must never feed drift
-    tracking, same as coverage_runs/vlm_canary_log."""
+    tracking, same as coverage_runs."""
     baseline_src = (pathlib.Path(__file__).resolve().parent.parent
                     / 'tools' / 'baseline_monitor.py')
     assert 'smoke_test_runs' not in baseline_src.read_text()

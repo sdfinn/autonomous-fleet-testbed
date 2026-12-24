@@ -239,7 +239,7 @@ def test_log_variant_row_passes_photos_as_json_to_log_run(monkeypatch):
     (mission2's 3 legs, judged in one tight loop, always share an identical
     timestamp). log_run/log_variant_row bind db_path at function-definition time
     (not per-call), so this mocks log_run itself rather than touching a real DB —
-    see tools/vlm_canary.py's own comment on the identical binding trap."""
+    the default would otherwise be bound when the function is defined."""
     import json
 
     from tools import mission2_harness

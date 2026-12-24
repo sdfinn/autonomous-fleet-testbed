@@ -335,24 +335,16 @@ Claude is working with files under this directory.
   worked — CommonMark collapses single newlines in `st.markdown()`, but consecutive
   `- ` list lines render correctly without needing blank lines between them, which is
   why bullets (not just newline-separated sentences) were the actual fix.
-- `vlm_canary.py` — 2026-07-30: the CUDA/on-device-VLM red-ball canary. Fully
-  decoupled, log-only classification of Mission 2's existing red-reaction photo by a
-  small local vision model (`moondream:1.8b` via Ollama, pinned tag) — no pass/fail,
-  zero writes to `runs`/`steps` or `ai_diagnoses`/`ai_diagnosis_items`. Own isolated
-  `vlm_canary_log` table (`init_db`/`log_vlm_canary_result`/`find_vlm_canary_results`,
-  same shape convention as `diagnosis_log.py` below). `classify_photo()`'s prompt is
-  pinned to the literal string `'Describe this image.'` — a more elaborate prompt was
-  live-tested and produced a broken 2-token response from this exact model; don't
-  "improve" it without re-testing against a real photo first. Spawned as a detached
-  subprocess (`python -m tools.vlm_canary <photo> <run_context>`) by `mission2_run.py`
-  — that file imports nothing from here, so a broken import here can't break it.
-  `generate_test_report.py`'s `build_job_summary()` surfaces a result via
-  `find_vlm_canary_results()`, reusing `find_run_photos()`'s already-resolved paths as
-  the join key rather than a second time-window match. **Code complete, all 3 tasks
-  reviewed clean (Approved, no Critical/Important findings) — NOT yet live-verified
-  end-to-end** (implementation plan's Task 5): a HIL day rerun needed to prove this
-  first got derailed by two real, unrelated network regressions (see `CLAUDE.md`'s
-  dated Gotchas) and then a still-open CPU/timing regression.
+- `brain_package.py` — 2026-12-23 (Release 2 item 1): `python -m tools.brain_package
+  rebuild <source> <out> --name <name>` copies a brain release package under a new
+  name with this repo's `brain/brain_loop.py` and `brain/selftest.py`, and writes a new
+  manifest; `check <package>` lists files that do not match the manifest. It refuses a
+  source that does not match its own manifest and never overwrites a folder. The
+  recorded answers are copied unchanged: the rebuilt package's own full self-test
+  (`scripts/brain_selftest.sh`) is the proof. See `brain/README.md`.
+- `vlm_canary.py` is REMOVED (2026-12-23, with the describer; last commit that has it:
+  `b73f1ce`). Its `vlm_canary_log` table may still exist in old databases; nothing
+  reads it.
 - `diagnosis_log.py` — 2026-07-29: auto-log for every `agentic_loop.diagnose()` call,
   same `fleet_runs.db`. `init_db()`/`log_diagnosis(**kwargs) -> diagnosis_id` mirror
   `telemetry_logger.py`'s `runs`/`steps` two-table shape: one `ai_diagnoses` row per
@@ -501,7 +493,7 @@ Claude is working with files under this directory.
   the wrong one. `FLEET_TELEMETRY=off` skips writing a telemetry row entirely, for ad
   hoc/experimental runs that shouldn't join the drift-tracked record.
 - `coverage_log.py` — 2026-08-01: `coverage_runs` table (isolated, same shape
-  convention as `diagnosis_log.py`/`vlm_canary.py`), `log_coverage_run()`, a
+  convention as `diagnosis_log.py`), `log_coverage_run()`, a
   `--db`-flag CLI. Written by CI's `coverage-report` job (`ci.yml`) after `coverage
   combine` merges stage-1 (unit) + stage-2 (integration) `.coverage` data into the
   real project-wide total — pure-local, no third-party site (Codecov tried first,

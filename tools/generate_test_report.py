@@ -24,7 +24,6 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from tools.baseline_monitor import check_run  # noqa: E402
 from tools.telemetry_logger import DB_PATH, PHOTO_DIR  # noqa: E402
-from tools.vlm_canary import find_vlm_canary_results  # noqa: E402
 
 REPORT_PATH = os.getenv(
     "REPORT_PATH",
@@ -112,7 +111,7 @@ def _row_photos(row: dict, photo_dir: str = PHOTO_DIR) -> list:
     cross-contaminates rows logged within the same second of each other — e.g.
     mission2's 3 legs, judged in one tight loop, always share an identical
     %Y-%m-%dT%H:%M:%S timestamp, so every leg's section showed every OTHER leg's
-    photos (and VLM canary text) too."""
+    photos too."""
     stored = row.get("photos")
     if stored:
         return json.loads(stored)
@@ -120,16 +119,9 @@ def _row_photos(row: dict, photo_dir: str = PHOTO_DIR) -> list:
 
 
 def build_job_summary(runner_type: str, rows: list, reports_by_row_id: dict,
-                       any_flagged: bool, evidence_artifact: str = None,
-                       vlm_canary_by_row_id: dict = None) -> str:
+                       any_flagged: bool, evidence_artifact: str = None) -> str:
     """Markdown for $GITHUB_STEP_SUMMARY — renders directly on the run's summary page,
-    so PASS/FAIL and the drift verdict are visible with zero clicks.
-
-    `vlm_canary_by_row_id` (2026-07-30, on-device VLM canary — see
-    docs/superpowers/specs/2026-07-30-cuda-canary-vlm-red-ball-design.md): optional
-    {row_id: [{'answer', 'error', ...}]} dict from find_vlm_canary_results(). Purely
-    informational — never affects any pass/fail/drift wording above it. Defaults to
-    None so every existing caller keeps working unchanged."""
+    so PASS/FAIL and the drift verdict are visible with zero clicks."""
     lines = [f"## {'⚠ DRIFT DETECTED' if any_flagged else 'Report'} — {runner_type}", ""]
     for row in rows:
         lines.append(f"- **{row['scenario']}**: {row['result']}")
@@ -140,11 +132,6 @@ def build_job_summary(runner_type: str, rows: list, reports_by_row_id: dict,
                     f"  - ⚠ `{r.metric}` is {r.sigma:.1f}σ {word} baseline "
                     f"({r.current:.2f} vs {r.mean:.2f} typical)"
                 )
-        for c in (vlm_canary_by_row_id or {}).get(row["id"], []):
-            text = c.get('answer') or f"(error: {c.get('error')})"
-            lines.append(
-                f"  - 🔍 On-device VLM canary (informational only, not evaluated): {text}"
-            )
     if evidence_artifact:
         lines.append("")
         lines.append(
@@ -162,11 +149,6 @@ def generate_report(runner_type: str, scenarios: list, db_path: str = DB_PATH,
 
     reports_by_row_id = {
         row["id"]: check_run(row["id"], db_path=db_path, config_path=config_path)
-        for row in rows
-    }
-    vlm_canary_by_row_id = {
-        row["id"]: find_vlm_canary_results(_row_photos(row, photo_dir=photo_dir),
-                                            db_path=db_path)
         for row in rows
     }
     any_flagged = any(
@@ -227,13 +209,6 @@ def generate_report(runner_type: str, scenarios: list, db_path: str = DB_PATH,
         else:
             story.append(Paragraph("No metrics available for comparison.",
                                     styles["Normal"]))
-        for c in vlm_canary_by_row_id.get(row["id"], []):
-            text = c.get('answer') or f"(error: {c.get('error')})"
-            story.append(Spacer(1, 4))
-            story.append(Paragraph(
-                f"\U0001f50d On-device VLM canary (informational only, not evaluated): {text}",
-                ParagraphStyle("VlmCanary", parent=styles["Normal"], textColor=colors.grey),
-            ))
         for photo_path in _row_photos(row, photo_dir=photo_dir):
             story.append(Spacer(1, 8))
             story.append(RLImage(photo_path, width=300, height=225))
@@ -242,21 +217,11 @@ def generate_report(runner_type: str, scenarios: list, db_path: str = DB_PATH,
     doc.build(story)
     print(f"Report saved to {output_path}")
 
-    # Plain console output, not just $GITHUB_STEP_SUMMARY (build_job_summary below
-    # already includes this) — the Summary tab has a confirmed platform bug showing
-    # stale/wrong-job content (see stage-5-reports-sim's "Fleet status" step comment
-    # in ci.yml), so this is the reliable place to actually see it in Actions output.
-    for row in rows:
-        for c in vlm_canary_by_row_id.get(row["id"], []):
-            text = c.get('answer') or f"(error: {c.get('error')})"
-            print(f"VLM canary [{row['scenario']}]: {text}")
-
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a") as f:
             f.write(build_job_summary(runner_type, rows, reports_by_row_id, any_flagged,
-                                       evidence_artifact=evidence_artifact,
-                                       vlm_canary_by_row_id=vlm_canary_by_row_id))
+                                       evidence_artifact=evidence_artifact))
 
     return output_path
 
