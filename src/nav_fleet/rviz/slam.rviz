@@ -1,0 +1,87 @@
+# RViz view for SLAM mode (Release 2 item 2). North is at the top when the robot
+# started facing east (the live map's x axis is the robot's first heading). Shows the live map, the lidar's points, the
+# robot, Nav2's planned path and its inflated map. Start it with the robot's own
+# transform topics, or it shows nothing:
+#   rviz2 -d src/nav_fleet/rviz/slam.rviz --ros-args -r /tf:=/robot_001/tf \
+#     -r /tf_static:=/robot_001/tf_static -p use_sim_time:=true
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid (1 m squares)
+      Enabled: true
+      Plane Cell Count: 20
+      Cell Size: 1
+    - Class: rviz_default_plugins/Map
+      Name: Live map (slam_toolbox)
+      Enabled: true
+      Alpha: 0.8
+      Color Scheme: map
+      Topic:
+        Value: /robot_001/map
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Depth: 1
+    - Class: rviz_default_plugins/Map
+      Name: Nav2 global costmap (off by default)
+      Enabled: false
+      Alpha: 0.4
+      Color Scheme: costmap
+      Topic:
+        Value: /robot_001/global_costmap/costmap
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Depth: 1
+    - Class: rviz_default_plugins/LaserScan
+      Name: Lidar points (now)
+      Enabled: true
+      Size (m): 0.04
+      Style: Flat Squares
+      Color Transformer: FlatColor
+      Color: 255; 40; 40
+      Topic:
+        Value: /robot_001/scan
+        Reliability Policy: Best Effort
+        Depth: 5
+    - Class: rviz_default_plugins/Path
+      Name: Nav2 planned path
+      Enabled: true
+      Color: 30; 200; 30
+      Line Style: Billboards
+      Line Width: 0.03
+      Topic:
+        Value: /robot_001/plan
+    - Class: rviz_default_plugins/TF
+      Name: Frames (map, odom, robot)
+      Enabled: true
+      Show Names: true
+      Show Arrows: false
+      Marker Scale: 0.6
+      Frames:
+        All Enabled: false
+        map:
+          Value: true
+        odom:
+          Value: true
+        base_footprint:
+          Value: true
+  Global Options:
+    Fixed Frame: map
+    Background Color: 48; 48; 48
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Measure
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Scale: 105
+      X: 0.0
+      Y: -1.2
+      Angle: 0
+Window Geometry:
+  Width: 1300
+  Height: 950

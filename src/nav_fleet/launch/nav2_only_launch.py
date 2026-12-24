@@ -24,6 +24,7 @@ start_delay: seconds to wait before starting Nav2. sim_launch.py passes 13.0 (ma
 the original single-file timing: world load + bridge up + first sensor data). Default
 0.0 — an HIL operator starts this manually only after the sim side is confirmed up.
 """
+import copy
 import os
 import pathlib
 
@@ -75,6 +76,27 @@ def _resolve_use_sim_time_in_params(context, *args, **kwargs):
     with open(src_path) as f:
         params = yaml.safe_load(f)
 
+    # SLAM mode (Release 2 item 2, 2026-12-24): slam_toolbox's settings join the same
+    # file, TWICE, and both are needed:
+    #   - at the top level, because nav2_bringup's slam_launch.py passes its
+    #     params_file on to slam_toolbox only when the file has a top-level
+    #     "slam_toolbox" section (its HasNodeParams check);
+    #   - under the robot's namespace, because the node runs as
+    #     /robot_001/slam_toolbox and a top-level "slam_toolbox" section does not
+    #     match that name. Seen 2026-12-24 with the top-level copy alone:
+    #     slam_toolbox came up, mapped, and was silently on its packaged defaults
+    #     ("maximum laser range setting (25.0 m)" in its log; ours is 8.0).
+    slam = LaunchConfiguration('slam').perform(context).lower() == 'true'
+    if slam:
+        with open(PKG / 'config' / 'slam_online_params.yaml') as f:
+            slam_cfg = yaml.safe_load(f)
+        slam_cfg['slam_toolbox']['ros__parameters']['use_sim_time'] = use_sim_time_bool
+        params.update(slam_cfg)
+        # A copy, not the same object: yaml.safe_dump writes one object used twice
+        # as an alias, and ROS refuses a settings file with aliases (every node
+        # reading the file died at start: "Will not support aliasing").
+        params['robot_001'] = copy.deepcopy(slam_cfg)
+
     for node_cfg in params.values():
         if isinstance(node_cfg, dict) and 'ros__parameters' in node_cfg:
             node_cfg['ros__parameters']['use_sim_time'] = use_sim_time_bool
@@ -83,7 +105,10 @@ def _resolve_use_sim_time_in_params(context, *args, **kwargs):
     with open(out_path, 'w') as f:
         yaml.safe_dump(params, f)
 
-    return [SetLaunchConfiguration('resolved_nav2_params_file', out_path)]
+    # nav2_bringup evaluates its slam argument as a Python expression: it must be
+    # exactly True or False, capitalized.
+    return [SetLaunchConfiguration('resolved_nav2_params_file', out_path),
+            SetLaunchConfiguration('bringup_slam', 'True' if slam else 'False')]
 
 
 def generate_launch_description():
@@ -130,6 +155,12 @@ def generate_launch_description():
         'map', default_value=str(PKG / 'maps' / 'living_room.yaml'),
         description='Nav2 map yaml — living_room.yaml for sim/HIL, bedroom_real.yaml '
                     'for the real robot',
+    )
+    slam_arg = DeclareLaunchArgument(
+        'slam', default_value='false',
+        description='true = SLAM mode: slam_toolbox builds the map live and places the '
+                    'robot on it, in place of the saved map and AMCL (the map argument '
+                    'is then ignored). Settings: config/slam_online_params.yaml.',
     )
     skip_nav2_arg = DeclareLaunchArgument(
         'skip_nav2', default_value='false',
@@ -201,6 +232,7 @@ def generate_launch_description():
                     'use_sim_time': LaunchConfiguration('use_sim_time'),
                     'params_file': LaunchConfiguration('resolved_nav2_params_file'),
                     'map': LaunchConfiguration('map'),
+                    'slam': LaunchConfiguration('bringup_slam'),
                     'use_composition': 'True',
                     'autostart': 'true',
                     # Forwarded, not previously wired (found in second-round review,
@@ -224,6 +256,7 @@ def generate_launch_description():
         detector_model_arg,
         detector_config_arg,
         map_arg,
+        slam_arg,
         skip_nav2_arg,
         ekf_node,
         object_detector,

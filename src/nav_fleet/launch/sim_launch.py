@@ -40,9 +40,33 @@ def generate_launch_description():
                     'guard and a stand-in for the driver\'s wheel hold run in the sim',
     )
 
+    slam_arg = DeclareLaunchArgument(
+        'slam', default_value='false',
+        description='Forwarded to nav2_only_launch.py: true = SLAM mode (slam_toolbox '
+                    'builds the map live, in place of the saved map and AMCL)',
+    )
+
+    # World and start spot, forwarded to sim_only_launch.py. Defaults = Mission 2's.
+    world_args = [
+        DeclareLaunchArgument('world', default_value='bedroom_simple.sdf',
+                              description='World file in src/nav_fleet/worlds/'),
+        DeclareLaunchArgument('spawn_x', default_value='-1.276',
+                              description='Start spot, world x (m)'),
+        DeclareLaunchArgument('spawn_y', default_value='1.2',
+                              description='Start spot, world y (m)'),
+        DeclareLaunchArgument('spawn_yaw', default_value='1.5708',
+                              description='Start heading (rad)'),
+    ]
+
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(LAUNCH_DIR / 'sim_only_launch.py')),
-        launch_arguments={'obstacle_guard': LaunchConfiguration('obstacle_guard')}.items(),
+        launch_arguments={
+            'obstacle_guard': LaunchConfiguration('obstacle_guard'),
+            'world': LaunchConfiguration('world'),
+            'spawn_x': LaunchConfiguration('spawn_x'),
+            'spawn_y': LaunchConfiguration('spawn_y'),
+            'spawn_yaw': LaunchConfiguration('spawn_yaw'),
+        }.items(),
     )
     nav2 = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(LAUNCH_DIR / 'nav2_only_launch.py')),
@@ -51,12 +75,15 @@ def generate_launch_description():
             'log_level': LaunchConfiguration('log_level'),
             # On one machine the detector (RF-DETR) runs here too, on the processor.
             'object_detector': 'true',
+            'slam': LaunchConfiguration('slam'),
         }.items(),
     )
 
     return LaunchDescription([
         log_level_arg,
         obstacle_guard_arg,
+        slam_arg,
+        *world_args,
         sim,
         nav2,
     ])

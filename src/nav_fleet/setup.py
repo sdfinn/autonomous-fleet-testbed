@@ -15,7 +15,9 @@ setup(
         ('share/' + package_name + '/config',
          ['config/nav2_params.yaml', 'config/ekf.yaml',
           'config/detector_rfdetr.yaml',
-          'config/detector_rfdetr_gazebo.yaml']),
+          'config/detector_rfdetr_gazebo.yaml',
+          # SLAM mode (nav2_only_launch.py slam:=true) reads this beside nav2_params.yaml.
+          'config/slam_online_params.yaml']),
         (os.path.join('share', package_name, 'launch'),
          glob('launch/*.py')),
         (os.path.join('share', package_name, 'urdf'),

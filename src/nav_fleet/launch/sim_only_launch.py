@@ -27,7 +27,8 @@ import pathlib
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, TimerAction
 from launch.conditions import IfCondition
-from launch.substitutions import Command, LaunchConfiguration, PythonExpression
+from launch.substitutions import (Command, LaunchConfiguration, PathJoinSubstitution,
+                                  PythonExpression)
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -36,7 +37,20 @@ PKG = pathlib.Path(__file__).parent.parent
 
 def generate_launch_description():
     urdf_path = str(PKG / 'urdf' / 'ugv_pt.urdf.xacro')
-    world_path = str(PKG / 'worlds' / 'bedroom_simple.sdf')
+    # The world and the robot's start spot (2026-12-24). The defaults are Mission 2's
+    # world and its home in the hallway arch, so every existing caller is unchanged.
+    # SLAM mode uses worlds/bedroom_slam.sdf with the start beside the PC tower.
+    world_arg = DeclareLaunchArgument(
+        'world', default_value='bedroom_simple.sdf',
+        description='World file in src/nav_fleet/worlds/ (its <world> must be named bedroom)',
+    )
+    spawn_x_arg = DeclareLaunchArgument('spawn_x', default_value='-1.276',
+                                        description='Start spot, world x (m, +east)')
+    spawn_y_arg = DeclareLaunchArgument('spawn_y', default_value='1.2',
+                                        description='Start spot, world y (m, +north)')
+    spawn_yaw_arg = DeclareLaunchArgument('spawn_yaw', default_value='1.5708',
+                                          description='Start heading (rad; 1.5708 = north)')
+    world_path = PathJoinSubstitution([str(PKG / 'worlds'), LaunchConfiguration('world')])
 
     robot_desc = ParameterValue(Command(['xacro ', urdf_path]), value_type=str)
 
@@ -87,8 +101,9 @@ def generate_launch_description():
             arguments=[
                 '-name', 'robot_001',
                 '-topic', '/robot_description',
-                '-x', '-1.276', '-y', '1.2', '-z', '0.15',
-                '-Y', '1.5708',   # facing North (+Y)
+                '-x', LaunchConfiguration('spawn_x'),
+                '-y', LaunchConfiguration('spawn_y'), '-z', '0.15',
+                '-Y', LaunchConfiguration('spawn_yaw'),
             ],
             output='screen',
         )],
@@ -184,6 +199,10 @@ def generate_launch_description():
 
     return LaunchDescription([
         obstacle_guard_arg,
+        world_arg,
+        spawn_x_arg,
+        spawn_y_arg,
+        spawn_yaw_arg,
         robot_state_publisher,
         gazebo,
         spawn_robot,
