@@ -449,6 +449,74 @@ jobs:
           fi
           sleep 3
 
+      # SLAM lite (Release 2 step 2.7, 2026-12-24): one self-mapping run in SLAM mode
+      # in the SLAM-only world. The robot chooses its own goals from the frontier
+      # lister, comes home, and the saved map is scored against the world file
+      # (tools/slam_lite.py says what passes). The smoke-test stack is torn down above;
+      # this is a third, separate launch. About 3 minutes.
+      - name: Sweep stale sim processes before SLAM lite
+        run: |
+          python3 -m tools.proc_sweep "parameter_bridge|component_container_isolated|ekf_node|object_detector" || true
+          python3 -m tools.proc_sweep "static_transform_publisher|robot_state_publisher|slam_toolbox" || true
+          python3 -m tools.proc_sweep --signal TERM "gz sim" || true
+          sleep 3
+
+      - name: Launch Gazebo + Nav2 in SLAM mode (headless)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          bash scripts/regen_cyclonedds_config.sh
+          export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_DOMAIN_ID=0
+          setsid ros2 launch src/nav_fleet/launch/sim_launch.py slam:=true \
+            world:=bedroom_slam.sdf spawn_x:=-0.45 spawn_y:=4.2 spawn_yaw:=0.0 \
+            > /tmp/slam_lite_sim.log 2>&1 &
+          deadline=$((SECONDS + 120))
+          until grep -q 'lifecycle_manager_navigation.*Managed nodes are active' /tmp/slam_lite_sim.log 2>/dev/null; do
+            if (( SECONDS >= deadline )); then
+              echo "FATAL: Nav2 in SLAM mode not active within 120s" >&2
+              tail -n 60 /tmp/slam_lite_sim.log >&2 || true
+              exit 1
+            fi
+            sleep 3
+          done
+
+      - name: Run SLAM lite (self-mapping run, scored against the world)
+        timeout-minutes: 12
+        env:
+          FLEET_TELEMETRY: 'off'
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_DOMAIN_ID=0
+          python3 -m tools.slam_lite --world-sdf src/nav_fleet/worlds/bedroom_slam.sdf \
+            --start -0.45 4.2 0.0 --min-floor-m2 11.0 --out /tmp/stage2_slam_lite
+
+      - name: Show SLAM lite logs on failure
+        if: failure()
+        run: |
+          echo '--- slam lite ---'; tail -n 60 /tmp/stage2_slam_lite/slam_lite.log || true
+          echo '--- sim log ---'; tail -n 80 /tmp/slam_lite_sim.log || true
+
+      - name: Upload SLAM lite map and summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage2-slam-lite-${{ github.run_number }}
+          path: /tmp/stage2_slam_lite/
+          if-no-files-found: ignore
+
+      - name: Teardown SLAM lite stack
+        if: always()
+        run: |
+          sim_pid=$(pgrep -f '[s]im_launch.py slam:=true' | head -1 || true)
+          if [ -n "$sim_pid" ]; then
+            kill -INT -- "-${sim_pid}" 2>/dev/null || true
+          fi
+          sleep 8
+          python3 -m tools.proc_sweep "parameter_bridge|component_container_isolated|ekf_node|object_detector" || true
+          python3 -m tools.proc_sweep "static_transform_publisher|robot_state_publisher|slam_toolbox" || true
+          python3 -m tools.proc_sweep --signal TERM "gz sim" || true
+
       # Combined stage-1+stage-2 coverage (2026-08-01, pure-local) — see the matching
       # comment in stage-1-quality. This stage's .coverage already includes both the
       # pytest integration tests AND the mission2_run in-process run (coverage run -a
