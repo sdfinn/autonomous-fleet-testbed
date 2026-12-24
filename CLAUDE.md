@@ -6,17 +6,19 @@ Session plans and the release roadmap are tracked in internal planning docs
 (`planning/`, gitignored — not part of this public snapshot); this file captures the
 durable technical context and gotchas that survive across sessions.
 
-**Goal and vocabulary (Mike, 2026-11-22): `docs/terminology.md`, used in both projects,
-in full, no short forms.** Goal: the robot boots and loads everything, can then carry
-out any mission, given as a mission script or (preferred) as a request in plain
-English to the brain; the robot makes the judgment. Terms: reflexes; state estimation
-(EKF, AMCL); navigation; **Nav2's behavior tree** (both projects); detector; describer
-(`moondream` on Ollama); **skills** (hard-coded abilities) and the **plan** (which
-skill next); mission logic = a **mission script** (here) or **the mission's behavior
-tree** (wayfarer only); **brain = a language model on Ollama that chooses the plan and
-makes judgments, built in neither project yet**. Never bare "model", "decision tree",
-"the tree" or "mission tree"; never "brain" for hard-coded mission logic. Goals go
-down, events come up (`docs/goals-and-events.md`, milestones M1-M6).
+**Goal and vocabulary: `docs/terminology.md` (this project's own page since
+2026-12-23), in full, no short forms.** Goal: the robot boots and loads everything, can
+then carry out any mission, given as a mission script or (preferred, later) as a
+request in plain English to the brain; the robot makes the judgment. Terms: reflexes;
+state estimation; navigation; **Nav2's behavior tree**; detector (RF-DETR); **skills**
+and the **plan**; **mission script**; **brain = a small language model trained by THIS
+project (Llama 3.2 1B on llama.cpp's `llama-server`) that chooses the plan and makes
+judgments**; scene, scene builder, order, brain loop, brain release (`brain-r2.0`,
+`r2.1`, ...). No mission's behavior tree here (the brain takes that place); the
+describer is removed. Never bare "model", "decision tree", "the tree", "retrain"
+without saying what; never "brain" for hard-coded mission logic. Call missions by
+name: **the Map and Return mission** (Mission 3), **the Are the Rooms Tidy mission**
+(Mission 4); numbers are this project's own, not shared with wayfarer.
 
 **History lives in `docs/claude-history.md`** — a verbatim snapshot of this file as of
 2026-11-14 (full session narratives, superseded "NEXT SESSION" blocks, long-form gotcha
@@ -39,9 +41,9 @@ reply, so keep those three headings exactly as they are in every notes file.
 what was learned, and the code before/after (real lines, file:line). The file alone is
 not the close-out.
 
-**Releases** (source of truth: `planning/Releases2Plus.md`): R1 Foundation (ends at
-`r1-complete`) -> R2 Agentic & Alignment Layer + Real Onboard Autonomy -> R3 Fleet &
-Input Expansion, Real SLAM, Autonomy & Perception. Docs older than 2026-07-17 saying
+**Releases** (source of truth: `planning/Releases2Plus.md`): R1 Foundation (done,
+`r1-complete`, branch `release-1`) -> R2 The Brain, Real SLAM and two missions -> R3
+Fleet & Input Expansion. Docs older than 2026-07-17 saying
 "R4" mean today's R2. Drone CUT (revivable with a written reason).
 
 **Sister project:** `~/wayfarer` (private, sim-only, Isaac Sim, "Project Luna";
@@ -68,11 +70,21 @@ obstacle guard holding at a box (the home spot is too near the door for that tes
 New open items: a left-right dither at the home spot on arrival and departure (about
 20 s a visit); `robot-mission.service` is not installed (runs are launched over SSH).
 **The brain:** this project owns it now; read `docs/brain-handover.md` first.
-**NEXT:** the demo video; a planning pass that rewrites Release 2 around our own brain
-and the scene builder (`planning/Releases2Plus.md`, `docs/terminology.md`,
-`docs/goals-and-events.md` all predate it); then joystick and whole-house map on the
-robot, scene builder and `brain-r1` on Mission 4 in the simulator.
-
+**NEXT = Release 2, re-planned with Mike 2026-12-23** (`planning/Releases2Plus.md`,
+"Release 2, re-planned": 19 items; summary in `docs/sessions/2026-12-23.md` section
+7). Part 1 (bedroom, hallway, open half of the living room), in order: 1 brain
+plumbing (code into this repo, describer out, `brain-r2.0`, quick self-test in CI,
+log-only, first memory reading); 2 fix the dither at home; 3 existing-solution check
+for exploration; 4-5 live SLAM, simulator then robot (home = the dock beside the
+desktop); 6 the Map and Return mission, code-led; 7 the real map as the Gazebo world;
+8 retrain A (`brain-r2.1` leads mapping); 9 rooms, zones, house rules; 10 detector
+training; 11 scene builder; 12 retrain B (`brain-r2.2`); 13 the Are the Rooms Tidy
+mission; 14 report page; 15 narrow simulator-to-real alignment; 16 agentic test and
+heal. Part 2 (bathroom, kitchen, rest of the living room; starts when 16 is done):
+17-19, the same two missions with NOTHING retrained, then what broke and why.
+Sign-off is all 19. Removed: joystick, describer. To Release 3: start anywhere, world
+builder, WiFi camera, plain English. The house is one story, no steps. Demo video
+skipped for now.
 
 **2026-11-23 session: item A done, item B merged, first floor runs on all of it.**
 Detail: `docs/sessions/2026-11-23.md` (16 sections), `docs/detection-history.md`.
@@ -112,10 +124,6 @@ Detail: `docs/sessions/2026-11-23.md` (16 sections), `docs/detection-history.md`
   processes could no longer hear each other. PROVEN on the stand the same evening: a
   run carried on through 35 s with the WiFi switched off, no messaging error in any
   log.
-- **Mission names (Mike): one sequence for both projects, never per release**
-  (`docs/terminology.md`): 1 doorway photo; 2 yellow and red; 3 green ball, front and
-  back (wayfarer only); 4 is it tidy; 5 is it tidy with names; 6+ next. Never
-  "Mission 2 day".
 - **A floor "go" means with video (mast camera) and monitoring.**
 - **RF-DETR (`object_detector`) is the only detector**: real robot, local simulator,
   CI's simulator stage, CI's Jetson stage, all three smoke-test paths. The hand-written
@@ -204,15 +212,8 @@ full paragraph is in `docs/claude-history.md`, "Moved from CLAUDE.md 2026-11-23"
 - **First floor run with RF-DETR in control:** both reactions fired; the return from
   yellow STALLED at the door frame (obstacle hold, 61 s, nothing followed: third time).
 - **Ollama today:** CI only (`tools/vlm_canary.py`, log-only); never in a real mission.
-- **Wayfarer (Mike; CORRECTED 2026-12-22):** neither project depends on the other; they
-  learn from each other. Wayfarer's brain will be too heavy for a Jetson, so THIS
-  project builds its own brain, starting from the recipe of Mike's `~/slm` learning
-  project (`docs/sessions/2026-12-22.md`). The plan in the next sentences and M4-M6 in
-  `docs/goals-and-events.md` predate that. The
-  detector stays a separate node. Plan: the describer proven in a real run; untrusted
-  boxes to the describer, log-only; then wayfarer's mission's behavior tree and brain
-  installed here. `docs/goals-and-events.md` (milestones M1-M6) shows the install is
-  blocked by `Spin`/`BackUp` on the real robot and by holds nobody listens to.
+- **Wayfarer (Mike, 2026-12-22):** neither project depends on the other; they learn
+  from each other. The detector stays a separate node from the brain.
 
 **The floor ban of 2026-11-18 is lifted.** The motor board's stop-on-silence is proven on
 the real robot, wheels up: `tools/bench_stop_on_silence.py` PASS (0.45 s), `--legacy-t13`
@@ -230,11 +231,8 @@ and give me an inventory of where all the dog toys are"; ball-detection polish i
 timeboxed. And: "if this is supposed to be an autonomous vehicle, loss of wifi should
 not be fatal."
 
-**First items of Release 2 (Mike's decision, 2026-11-20):** the joystick that came with
-the robot (never set up; ask him what it is), a whole-house map driven with it, and a
-trained detector (decided 2026-11-22, above; keep `docs/detection-history.md` current). Automatic
-(frontier) exploration comes after the joystick map; the lidar cannot see a downward
-step. **US spelling in all new text (Mike, 2026-11-20).**
+**US spelling in all new text (Mike, 2026-11-20).** The lidar cannot see a downward
+step (none in this house's main floor plan).
 Still owed: 6b act on a slip verdict, 6e guard spins, operator-watch give-up in a real
 mission, closed-loop turn rate.
 Also open: `robot_boot.sh` leaves the driver layer orphaned when DDS dies and exits 0

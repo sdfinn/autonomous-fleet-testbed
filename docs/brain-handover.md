@@ -143,8 +143,12 @@ peft 0.22, llama.cpp b12870 on both machines.
   about a third of the examples; many houses; many words per kind.
 - Every lesson needs its "nothing is wrong" half, or the brain learns to flag.
 - 16-bit LoRA, not 4-bit, on a 1B network.
-- A brain trained on few words learns the words. Class names never seen in training
-  were never recognized: the detector's class list and the training data are ONE list.
+- A brain trained on few words learns the words: the first skeleton recipe recognized
+  0 of 11 class names it had not seen. The release brain (`e-open`, seed 2) got 11 of
+  11 (its two sister trainings 10 of 11), so a new detector class is NOT by itself a
+  reason to retrain: score the brain on the detector's real class names first, about
+  two minutes (corrected 2026-12-23 after the slm project pointed out the stale line).
+  Still weak: an unseen word at `where: unknown` (section 12).
 - Unsolved: a rule about a thing training always showed as harmless (books, bags) is
   ignored. More "reasoning" text did not help; the data fix caused false findings; the
   code check covers rules that name the thing outright.
@@ -439,3 +443,28 @@ answer key's answers, three per kind) was written for a person to check by hand.
 Every score depends on that answer key. Worth twenty minutes of Mike's time before
 the first retrain here. And the "What was learned" tables at the end of all ten
 notebooks are empty.
+
+## 13. Release 2 decisions that touch the brain (Mike, 2026-12-23)
+
+- **Names.** The inherited `brain-r1` package is rebuilt in this repo as `brain-r2.0`
+  (the name is inside the package and under its checksums, so it is a rebuild that
+  must give the same 924 recorded answers, not a file rename). `brain-r2.1` is retrain
+  round A, `brain-r2.2` round B; `r3.x` in Release 3. The inherited memory candidate
+  is `brain-r2.0-memory` until round B replaces it: the same network trained with
+  memory lines, not a different kind of thing.
+- **The code comes into this repo** (brain loop, checker, code check, self-test); the
+  network file stays on the workstation's and the Jetson's disk. This replaces "keep
+  slm code local" of earlier the same day.
+- **The describer is removed** from the robot and from CI.
+- **Two retrains, each after measuring.** Round A adds an "exploring" event so the
+  brain leads the Map and Return mission (the prompt-only attempt is measured first;
+  a nearest-frontier code rule is the baseline and the safe default). Round B follows
+  the scene builder's log-only phase in real rooms: real scene shape and memory.
+  The slm project advised one batched retrain; two were chosen because the two rounds
+  need different preparation anyway, real exploring scenes exist much earlier, and
+  round A is a low-stakes first retrain.
+- **The lookup never learns.** Rules and memory are two tables in one SQLite file,
+  fetched by room; house rules change by editing the table.
+- **Held-out rooms.** Part 2 of Release 2 (bathroom, kitchen, rest of the living room)
+  runs with no retraining and with no photos from those rooms in the detector's
+  training.
