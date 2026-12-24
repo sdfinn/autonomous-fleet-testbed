@@ -252,6 +252,12 @@ planner_server:
       plugin: "nav2_navfn_planner::NavfnPlanner"
       tolerance: 0.3            # accept goal within 0.3m if exact cell is occupied
       use_astar: true
+      # Never-seen squares are a wall to the planner (Mike, 2026-12-24). NavFn's own
+      # default is true: it routes through squares nobody has looked at. Seen in SLAM
+      # mode at the first second of a run: a 2.8 m path through the unseen hallway.
+      # Needs track_unknown_space in the global costmap below, or the costmap has
+      # already turned "unseen" into "free" before the planner looks.
+      allow_unknown: false
 
 local_costmap:
   local_costmap:
@@ -301,6 +307,12 @@ global_costmap:
       use_sim_time: true
       robot_radius: 0.19
       robot_base_frame: "base_footprint"
+      # Keep "never seen" as its own value (Nav2's default false turns it into free
+      # floor). With the planner's allow_unknown: false this makes unseen squares a
+      # wall. A saved map is unseen only outside its walls, so a mission on a saved map
+      # plans as before; a live map (SLAM mode) is unseen wherever the lidar has not
+      # looked yet, so a goal must stand on floor already seen.
+      track_unknown_space: true
       # obstacle_layer: removed in Session 11 for a "Start occupied" failure with periodic
       # re-planning in the Isaac setup, later restored, but inert until 2026-11-23 (see
       # max_obstacle_height below). Re-planning is on again since that date; first drives

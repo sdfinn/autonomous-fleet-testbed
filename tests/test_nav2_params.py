@@ -91,3 +91,18 @@ def test_the_planning_circle_holds_the_robot_at_any_heading_and_is_not_padded_be
         params = _all()[name][name]['ros__parameters']
         assert measured_corner_reach_m + 0.02 <= params['robot_radius'] <= 0.21, name
         assert params['inflation_layer']['inflation_radius'] > params['robot_radius'], name
+
+
+def test_the_planner_treats_never_seen_squares_as_a_wall():
+    """Both lines are needed. The costmap's default turns a never-seen square into free
+    floor before the planner looks at it, and the planner's own default routes through
+    never-seen squares. With either one left to its default, a live map (SLAM mode)
+    gave a path through the unseen hallway in the first second of a run, and would
+    give one through the unseen side of a dresser (Mike's reading of the first live
+    map, 2026-12-24)."""
+    everything = _all()
+    planner = everything['planner_server']['ros__parameters']
+    costmap = everything['global_costmap']['global_costmap']['ros__parameters']
+    for name in planner['planner_plugins']:
+        assert planner[name]['allow_unknown'] is False, name
+    assert costmap['track_unknown_space'] is True
