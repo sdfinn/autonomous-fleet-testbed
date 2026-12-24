@@ -106,7 +106,7 @@ run yet).** Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
   (`BRAIN_EXTRA_LIBS`); without them it runs on the processor (about 550).
 - **The describer canary is gone** (`tools/vlm_canary.py`, its CI step, its hooks in
   `mission2_run.py` and the report; last commit that has it: `b73f1ce`). The Ollama
-  service is still installed and enabled on the Jetson (Mike's to switch off);
+  service on the Jetson is stopped and disabled (2026-12-23), still installed;
   `tools/agentic_loop.py` still uses Ollama on the workstation.
 - **The brain decides nothing in a mission yet.** Still owed in item 1: the brain
   log-only beside the robot's software, and the memory reading with everything loaded.
