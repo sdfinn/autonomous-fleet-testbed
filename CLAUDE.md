@@ -73,7 +73,8 @@ New open items: a left-right dither at the home spot on arrival and departure (a
 20 s a visit); `robot-mission.service` is not installed (runs are launched over SSH).
 **The brain:** this project owns it now; read `docs/brain-handover.md` first.
 **NEXT = Release 2, re-planned with Mike 2026-12-23** (`planning/Releases2Plus.md`,
-"Release 2, re-planned": 19 items; summary in `docs/sessions/2026-12-23.md` section
+"Release 2, re-planned": 19 items, each with a Status the session-start hook shows:
+update it there when an item starts or finishes; summary in `docs/sessions/2026-12-23.md` section
 7). Part 1 (bedroom, hallway, open half of the living room), in order: 1 brain
 plumbing (code into this repo, describer out, `brain-r2.0`, quick self-test in CI,
 log-only, first memory reading); 2 fix the dither at home; 3 existing-solution check
@@ -88,8 +89,8 @@ Sign-off is all 19. Removed: joystick, describer. To Release 3: start anywhere, 
 builder, WiFi camera, plain English. The house is one story, no steps. Demo video
 skipped for now.
 
-**The brain in this repo (Release 2 item 1, started 2026-12-23; the CI step has not
-run yet).** Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
+**The brain in this repo (Release 2 item 1, started 2026-12-23; for the CI step's
+first result see the end of `docs/sessions/2026-12-23.md`).** Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
 - **Code:** `brain/brain_loop.py` and `brain/selftest.py` (plain Python, no packages;
   a copy of both travels inside every brain release package, under its checksums),
   `tools/brain_package.py` (`rebuild` a package under a new name, `check` its files),
@@ -231,6 +232,8 @@ proven stop when the Jetson dies. It only observes wheel slip.
 **Open items (one list; newest first in `docs/sessions/2026-12-23.md`):**
 - The obstacle guard holding at a box that truly blocks: not shown on the floor.
 - The dither at the home spot (Release 2 item 2).
+- The simulated Mission 2's ball removal (`mission2_harness._gz_service`, 5 s, no
+  retry) timed out once in CI on 2026-12-23 and failed stage 2; a re-run passed.
 - Nothing follows an obstacle hold that does not clear (the dresser stall, three times).
 - `robot_boot.sh` leaves the driver layer orphaned when DDS dies and exits 0 when
   every part fails; `robot-mission.service` is not installed; the driver-readiness
