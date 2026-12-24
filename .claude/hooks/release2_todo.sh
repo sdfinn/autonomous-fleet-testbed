@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prints the Release 2 to-do table (19 items, with each item's status) as plain text.
+# Prints the Release 2 to-do table (every item, with its status) as plain text.
 # Called by session_start_status.sh, which shows it to Mike at the top of every
 # session in this project (his request, 2026-12-23).
 #

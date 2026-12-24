@@ -73,25 +73,27 @@ New open items: a left-right dither at the home spot on arrival and departure (a
 20 s a visit); `robot-mission.service` is not installed (runs are launched over SSH).
 **The brain:** this project owns it now; read `docs/brain-handover.md` first.
 **NEXT = Release 2, re-planned with Mike 2026-12-23** (`planning/Releases2Plus.md`,
-"Release 2, re-planned": 19 items, each with a Status the session-start hook shows:
-update it there when an item starts or finishes; summary in `docs/sessions/2026-12-23.md` section
-7). Part 1 (bedroom, hallway, open half of the living room), in order: 1 brain
+"Release 2, re-planned": 17 items since 2026-12-24 (19 before; notes of 2026-12-23
+use the old numbers), each with a Status the session-start hook shows: update it there
+when an item starts or finishes; summary in `docs/sessions/2026-12-23.md` section
+7). Part 1 (bedroom, hallway, bathroom; the bathroom replaced the half living room
+on 2026-12-24), in order: 1 brain
 plumbing (code into this repo, describer out, `brain-r2.0`, quick self-test in CI,
-log-only, first memory reading); 2 fix the dither at home; 3 existing-solution check
-for exploration; 4-5 live SLAM, simulator then robot (home = the dock beside the
-desktop); 6 the Map and Return mission, code-led; 7 the real map as the Gazebo world;
-8 retrain A (`brain-r2.1` leads mapping); 9 rooms, zones, house rules; 10 detector
-training; 11 scene builder; 12 retrain B (`brain-r2.2`); 13 the Are the Rooms Tidy
-mission; 14 report page; 15 narrow simulator-to-real alignment; 16 agentic test and
-heal. Part 2 (bathroom, kitchen, rest of the living room; starts when 16 is done):
-17-19, the same two missions with NOTHING retrained, then what broke and why.
-Sign-off is all 19. Removed: joystick, describer. To Release 3: start anywhere, world
+log-only, first memory reading); 2-3 live SLAM, simulator then robot (home = beside
+the desktop computer, which stands on the floor; item 3 includes the dither on
+arrival and departure and the existing-solution check for exploration); 4 the Map and
+Return mission, code-led; 5 the real map as the Gazebo world; 6 retrain A
+(`brain-r2.1` leads mapping); 7 rooms, zones, house rules; 8 detector training; 9
+scene builder; 10 retrain B (`brain-r2.2`); 11 the Are the Rooms Tidy mission; 12
+report page; 13 narrow simulator-to-real alignment; 14 agentic test and heal. Part 2
+(the living room and the kitchen; starts when 14 is done): 15-17, the same
+two missions with NOTHING retrained, then what broke and why. Sign-off is all 17. Removed: joystick, describer. To Release 3: start anywhere, world
 builder, WiFi camera, plain English. The house is one story, no steps. Demo video
 skipped for now.
 
-**The brain in this repo (Release 2 item 1, started 2026-12-23). The CI step has
-NEVER run: the Jetson's CI runner lost its GitHub registration (found 2026-12-23,
-`docs/sessions/2026-12-23.md` section 8e) and must be registered again first.** Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
+**The brain in this repo (Release 2 item 1, done 2026-12-24).** The Jetson's CI
+runner was registered again on 2026-12-24 and the self-test passed in CI's stage 4.
+Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
 - **Code:** `brain/brain_loop.py` and `brain/selftest.py` (plain Python, no packages;
   a copy of both travels inside every brain release package, under its checksums),
   `tools/brain_package.py` (`rebuild` a package under a new name, `check` its files),
@@ -112,8 +114,15 @@ NEVER run: the Jetson's CI runner lost its GitHub registration (found 2026-12-23
   `mission2_run.py` and the report; last commit that has it: `b73f1ce`). The Ollama
   service on the Jetson is stopped and disabled (2026-12-23), still installed;
   `tools/agentic_loop.py` still uses Ollama on the workstation.
-- **The brain decides nothing in a mission yet.** Still owed in item 1: the brain
-  log-only beside the robot's software, and the memory reading with everything loaded.
+- **The brain fits beside the detector and a driving mission on the Jetson**
+  (2026-12-24, HIL stack, `reports/brain_beside_hil_20261224/`): 3.1 GB used at the
+  peak of 7.5, 4.4 GB still available, no swap; a decision about 17% slower with the
+  GPU shared (0.67 to 0.80 s, slowest 1.4 s); 924 of 924 orders the same; Mission 2
+  passed beside it. Not measured: the real driver layer, SLAM, bag and video (taken in
+  Release 2 item 3).
+- **The brain decides nothing in a mission yet.**
+- **A second simulated Mission 2 needs the simulator restarted:** the red part ends
+  2.57 m from home and the start-pose check refuses the next run.
 
 **Durable facts from the 2026-11-22 and 2026-11-23 sessions** (the full paragraphs are
 in `docs/claude-history.md`, "Moved from CLAUDE.md 2026-12-23"; per-session detail in
@@ -232,11 +241,7 @@ proven stop when the Jetson dies. It only observes wheel slip.
 
 **Open items (one list; newest first in `docs/sessions/2026-12-23.md`):**
 - The obstacle guard holding at a box that truly blocks: not shown on the floor.
-- The Jetson's CI runner is not registered with GitHub (2026-12-23): stages 3 and 4
-  wait in "queued" until it is. A docs-only push skips them and looks green.
-- The dither at the home spot (Release 2 item 2).
-- The simulated Mission 2's ball removal (`mission2_harness._gz_service`, 5 s, no
-  retry) timed out once in CI on 2026-12-23 and failed stage 2; a re-run passed.
+- The dither at the home spot (part of Release 2 item 3: checked at the new home).
 - Nothing follows an obstacle hold that does not clear (the dresser stall, three times).
 - `robot_boot.sh` leaves the driver layer orphaned when DDS dies and exits 0 when
   every part fails; `robot-mission.service` is not installed; the driver-readiness
@@ -357,6 +362,7 @@ scripts/robot_boot.sh                # real production mission path
   about 3.6 frames a second.
   Real map and home: `~/fleet-ci-data/maps/bedroom_real.yaml`, home spot = configured
   home pose (-1.276, 1.2, 90 deg); bedroom door 0.75 m wide, dresser just right of it.
+  A mirror stands at the west end of the hallway (Mike, 2026-12-24).
 - **Per-robot TF is namespaced:** subscribe to `/robot_001/tf`, not `/tf`.
 - `local_costmap.global_frame: "odom"` is explicit; `nav2_only_launch.py` uses an
   `OpaqueFunction` to inject `use_sim_time` into the params YAML because

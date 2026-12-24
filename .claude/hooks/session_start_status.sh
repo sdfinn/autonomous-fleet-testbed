@@ -71,10 +71,15 @@ ${FULL_MSG}"
 
 ${TODO_MSG}
 
-SESSION RECAP -- standing request from Mike (2026-11-19): begin your FIRST reply of this
-session by reading this back to him without being asked -- what we did last time, what
-the issues were, and what is next -- then answer whatever he asked. Read the full notes
-file first if he asks for detail.
+RELEASE 2 TABLE -- standing request from Mike (2026-12-23, repeated 2026-12-24 after it
+was left out): your FIRST reply of this session OPENS with the Release 2 to-do table
+above, every row with its status mark, printed in the chat. The hook's own copy on
+his screen does not count: he wants it in the reply.
+
+SESSION RECAP -- standing request from Mike (2026-11-19): after the table, read this
+back to him without being asked -- what we did last time, what the issues were, and
+what is next -- then answer whatever he asked. Read the full notes file first if he
+asks for detail.
 
 ${RECAP}"
 fi
