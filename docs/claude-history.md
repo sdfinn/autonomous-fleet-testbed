@@ -5,6 +5,23 @@ under the context-size limit. Full session narratives, superseded "NEXT SESSION"
 long-form gotcha write-ups live here. The live `CLAUDE.md` keeps the durable rules and links back.
 Search this file (grep) rather than reading it top to bottom.
 
+
+## Contents (added 2026-12-23; nothing below was rewritten)
+
+Search this file with grep; the sections are here so a search has somewhere to land.
+
+| Section (grep for this heading) | What it holds |
+|---|---|
+| `# autonomous-fleet-testbed — Claude Code Context` | The whole of CLAUDE.md as of 2026-11-14: session blocks 2026-08-01 to 2026-08-13 newest first (each headed "NEXT SESSION" or "(superseded ...) PREVIOUS"), then workflow, commands, directory layout |
+| `## Gotchas` | The long-form gotcha write-ups with their evidence (about 780 lines) |
+| `# Moved from CLAUDE.md 2026-11-22` | The "in brief" paragraphs for 2026-11-16 to 2026-11-19, and a second pass with 2026-11-20 and 2026-11-22 |
+| `# Moved from CLAUDE.md 2026-11-23` | Longer 2026-11-20 and 2026-11-22 session paragraphs |
+| `# Moved from CLAUDE.md 2026-12-23` | The 2026-11-23 and 2026-11-22 session paragraphs (Release 1's code pass, the detector, going around obstacles) |
+| `# Moved from CLAUDE.md 2026-12-23, second pass` | The remaining session paragraphs and open-item lists, 2026-11-16 to 2026-11-20 |
+
+Per-session notes since 2026-11-14 are in `docs/sessions/`, one file a day; this file
+is only what used to sit in CLAUDE.md.
+
 ---
 
 # autonomous-fleet-testbed — Claude Code Context
@@ -2558,7 +2575,7 @@ Autonomy & Perception. The former R4 (Autonomy & Perception) and R5 (Self-Testin
 Fleet) are no longer standalone releases — their content was folded into R3 and the
 long-range ideas doc. Drone CUT (revivable with a written reason).
 
-## Moved from CLAUDE.md 2026-11-23
+# Moved from CLAUDE.md 2026-11-23
 
 The 2026-11-20 session paragraph, verbatim as it stood in CLAUDE.md on 2026-11-23.
 
@@ -2643,7 +2660,7 @@ debug switch on `robot_boot.sh`.
 
 ---
 
-## Moved from CLAUDE.md 2026-12-23
+# Moved from CLAUDE.md 2026-12-23
 
 The 2026-11-23 and 2026-11-22 session paragraphs, verbatim as they stood in CLAUDE.md
 until 2026-12-23 (Release 1 signed off; the file was over its 40k limit).
@@ -2776,3 +2793,98 @@ full paragraph is in `docs/claude-history.md`, "Moved from CLAUDE.md 2026-11-23"
 - **Ollama today:** CI only (`tools/vlm_canary.py`, log-only); never in a real mission.
 - **Wayfarer (Mike, 2026-12-22):** neither project depends on the other; they learn
   from each other. The detector stays a separate node from the brain.
+
+---
+
+# Moved from CLAUDE.md 2026-12-23, second pass
+
+The remaining session paragraphs (2026-11-16 to 2026-11-20, "Where things stand", the
+open-item lists), verbatim as they stood in CLAUDE.md until this pass. CLAUDE.md now
+carries them as undated facts and one open-items list. Two statements in this text
+were already out of date when it was moved: the behavior tree is
+`navigate_to_pose_recovery.xml` since 2026-11-23 (not `navigate_simple.xml`), and the
+`r1-complete` tag and `release-1` branch exist since 2026-12-23.
+
+**The floor ban of 2026-11-18 is lifted.** The motor board's stop-on-silence is proven on
+the real robot, wheels up: `tools/bench_stop_on_silence.py` PASS (0.45 s), `--legacy-t13`
+FAIL as predicted, and `kill -9` on `esp32_driver` during a real mission stopped the
+wheels in 0.33 s. Repeat after any firmware update or change to how motion is sent.
+
+**2026-11-20 session** (`docs/sessions/2026-11-20.md`; the full paragraph is in
+`docs/claude-history.md`, "Moved from CLAUDE.md 2026-11-23"): box in the path PASSED on
+the floor and is in CI as a simulated test; frozen-IMU check (`ImuHealth`); the dresser
+stall (nothing follows a hold); a WiFi address change killed a mission (wait for the
+address to settle before a run); mast camera recorder `~/robot_boot_debug/mast_record.py`.
+
+**Mike's direction (2026-11-20):** the practical target is "rove around the whole house
+and give me an inventory of where all the dog toys are"; ball-detection polish is
+timeboxed. And: "if this is supposed to be an autonomous vehicle, loss of wifi should
+not be fatal."
+
+**US spelling in all new text (Mike, 2026-11-20).** The lidar cannot see a downward
+step (none in this house's main floor plan).
+Still owed: 6b act on a slip verdict, 6e guard spins, operator-watch give-up in a real
+mission, closed-loop turn rate.
+Also open: `robot_boot.sh` leaves the driver layer orphaned when DDS dies and exits 0
+when every trip fails;
+`tests/test_esp32_driver.py` runs in no CI stage; battery "critical" does not latch;
+gyro vs lidar heading 9-13 deg apart after several spins.
+**Two projects, one workstation (2026-11-22).** This repo runs on ROS domain 0,
+wayfarer on 42. Every by-name kill on the workstation goes through
+`tools/proc_sweep.py` (`ci.yml` x3, `hil_stage.sh` teardown,
+`mission2_run.sweep_orphans`): it signals only processes started on our own domain
+(`/proc/<pid>/environ`; unset counts as 0) and never its own shell. Use it instead of
+`pkill -f`. Wayfarer scoped its sweeps the same day; both pipelines ran at the same
+time and both were green (runs `45060191707` here, `45060634456` there).
+Before a floor run, ask Mike
+to leave Claude Code's auto mode if it refuses the launch.
+
+**Earlier sessions (one line each; the full "in brief" paragraphs were moved verbatim
+to `docs/claude-history.md` on 2026-11-22, section "Moved from CLAUDE.md 2026-11-22";
+per-session detail is in `docs/sessions/`):**
+- **2026-11-19:** stop-on-silence proven on the robot; operator watch (pause after 2 s
+  without the operator, give up after 10 s more: never seen in a real mission); holds
+  live in `esp32_driver` (`hold_input.py`: `/robot_001/operator_hold`,
+  `/robot_001/obstacle_hold`); obstacle guard (`path_guard.py`, `obstacle_guard`: 3+
+  lidar returns within 0.25 m of the bumper in the direction of travel, not spins);
+  `FollowPath.max_angular_accel: 10.0` (still peaks 1.3-1.5 rad/s for 0.5 commanded);
+  first `hsv_realcam.yaml`; `ROBOT_BOOT_NAV2_PARAMS=<file>`; the WiFi adapter roams by
+  itself (~2.4 s of silence); battery start line 10.5 V, `~/fleet-ci-data/battery_log.csv`.
+- **2026-11-18:** the robot's own map fixed the home error (2-11 cm). Mapping drive =
+  `scripts/robot_map_drive.sh`, built offline with `scripts/build_map_from_bag.sh`; the
+  map is NOT in git (`~/fleet-ci-data/maps/bedroom_real.{yaml,pgm}` on the Jetson, copy
+  in `reports/maps/`). Wheel-slip detection, observe-only (`scan_motion.py`,
+  `slip_monitor`, `tools/slip_replay.py`). Battery read and enforced. The Jetson lost
+  power mid-spin and the robot could not be stopped (T:13 never re-armed the timer).
+- **2026-11-17:** `robot_boot.sh` records a bag on every run
+  (`~/fleet-ci-data/robot_boot_logs/bag_<ts>/`; `ROBOT_BOOT_NO_BAG=1` skips) and stops
+  on Ctrl+C / SIGTERM / SIGHUP; a DROPPED link sends no SIGHUP, the session just hangs.
+- **2026-11-16:** four real-hardware causes behind "drives into a wall, then circles":
+  wrong chassis type on the motor board, EKF ignoring the gyro, lidar scan unrotated,
+  `MISSION2_IGNORE_REACTIONS` not reaching the container. All fixed (`4022c64`); the
+  resulting facts are in "Physical calibration facts" below.
+- **2026-08-12/13:** first `robot_boot.sh` production-path test; IMU scaling fix
+  (`scale_imu_raw()`); several conclusions superseded 2026-11-16. Design facts that
+  still hold: `FollowPath.use_collision_detection: false`; BT is `navigate_simple.xml`
+  (no recoveries) because `behavior_server` spin/backup fails ("Pose Goes Off Grid");
+  `collision_monitor`'s polygon is a deliberate 2 cm no-op. Each, when enabled, caused
+  a permanent deadlock; root-cause before re-enabling, one capability at a time.
+
+**Where things stand:** the real robot (Waveshare UGV + Jetson Orin Nano) is mid
+bring-up. Sim + HIL CI is green. The production path (`scripts/robot_boot.sh`: driver
+layer and RF-DETR detector bare-metal + Nav2/EKF/mission_runner in the arm64 container)
+boots, localizes on its own map, completes the nav-only mission with a home error of a
+few centimeters, holds for an obstacle, re-plans around one, and has a proven stop when
+the Jetson dies. It only observes wheel slip.
+
+**Still open from the August punch list** (the Release 1 order above takes precedence):
+whether to restrict the lidar to the forward 180 deg, and the mast-edge leak (returns
+clustering at 45.7-46.0 and 123.3-124.1 deg raw); a live pre-motion lidar readout
+before a goal is dispatched; whether the Jetson's ad-hoc diagnostic scripts
+(`~/robot_boot_debug/`) belong in `scripts/`; CI's `stage-4-hil` runs
+`use_sim_time=true`, so a push proves nothing about the bare-metal driver path.
+
+**Older open items (still true):** driver-readiness 60s timeout never timed on a real
+cold boot under `robot-mission.service`; `test_nav_runner.py` rclpy-teardown
+ordering bug (see Gotchas); Release 1→2 branching/`r1-complete` tag; self-hosted-runner
+CI docs.
