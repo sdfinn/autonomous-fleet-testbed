@@ -9,6 +9,8 @@ SHELL ["/bin/bash", "-c"]
 
 # System deps. ros-jazzy-robot-localization added 2026-08 (docker-brain unification):
 # EKF now runs inside this image — previously only ever installed on bare hosts.
+# ros-jazzy-slam-toolbox added 2026-12-24 (Release 2 step 2.8): SLAM mode
+# (nav2_only_launch.py slam:=true) starts slam_toolbox in place of map_server and AMCL.
 RUN apt-get update && apt-get install -y \
     python3-pip \
     python3-serial \
@@ -17,6 +19,7 @@ RUN apt-get update && apt-get install -y \
     ros-jazzy-rmw-cyclonedds-cpp \
     ros-jazzy-vision-msgs \
     ros-jazzy-robot-localization \
+    ros-jazzy-slam-toolbox \
     && rm -rf /var/lib/apt/lists/*
 
 # Python deps (CI-safe subset — not the full venv pip freeze)
