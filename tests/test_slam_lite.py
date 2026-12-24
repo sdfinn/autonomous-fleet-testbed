@@ -47,3 +47,14 @@ def test_every_check_is_named_and_explained():
     checks = slam_lite.judge('the goal limit', 'ABORTED', _score(False), 3.0, 11.0)
     assert len(checks) == 4 and not any(ok for _, ok, _ in checks)
     assert all(name and detail for name, _, detail in checks)
+
+
+def test_no_brain_asked_for_means_a_ride_along_that_does_nothing(tmp_path):
+    ride = slam_lite._ride_along(None, None, tmp_path / 'r.jsonl')
+    assert ride('mapping started') is None and not (tmp_path / 'r.jsonl').exists()
+
+
+def test_a_brain_package_that_cannot_be_read_does_not_stop_the_run(tmp_path):
+    ride = slam_lite._ride_along('http://127.0.0.1:9', tmp_path / 'no_such_package',
+                                 tmp_path / 'r.jsonl')
+    assert ride('mapping started') is None

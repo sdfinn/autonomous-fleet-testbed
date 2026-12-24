@@ -21,6 +21,11 @@ A run passes when ALL of these hold:
     entered; this number is the guard for that, and it belongs to the world, so it is
     an argument and not a constant.
 
+Optional ride-along lite (step 2.3.6): with `--brain-url` and `--brain-package`, one
+scene is fired at the brain when mapping starts and one when it ends
+(brain/ride_along.py). The run never waits for the answers or reads them; they go to
+`ride_along.jsonl` in the output folder.
+
 This is a test harness, not the Map and Return mission: that is mission code (Release 2
 item 4) and will share the lister and `next_place`, not this file.
 
@@ -68,7 +73,23 @@ def passed(checks):
     return all(ok for _, ok, _ in checks)
 
 
-def _explore(node, nav, tf_buffer, latest_map, max_goals, max_seconds):
+def _ride_along(brain_url, brain_package, log_path):
+    """A function that fires one scene at the brain and forgets it, or one that does
+    nothing: no brain asked for, or the brain's package cannot be read."""
+    if not (brain_url and brain_package):
+        return lambda label: None
+    try:
+        from brain import brain_loop, ride_along
+        brain = brain_loop.Brain(brain_url, pathlib.Path(brain_package), timeout=20)
+        scene = ride_along.quiet_room_scene(brain.config['scene_format'])
+    except Exception as error:      # noqa: BLE001 - the ride-along may never stop a run
+        log.warning(f'ride-along off: {type(error).__name__}: {error}')
+        return lambda label: None
+    return lambda label: ride_along.fire(brain, scene, log_path, label)
+
+
+def _explore(node, nav, tf_buffer, latest_map, max_goals, max_seconds,
+             ride=lambda label: None):
     """The self-mapping loop. Returns (ended, goals, home_result)."""
     import numpy as np
     import rclpy
@@ -105,6 +126,7 @@ def _explore(node, nav, tf_buffer, latest_map, max_goals, max_seconds):
 
     started, visited, goals, ended = time.monotonic(), [], 0, 'the goal limit'
     spin(3)
+    ride('mapping started')
     while goals < max_goals:
         if time.monotonic() - started > max_seconds:
             ended = 'the time limit'
@@ -130,6 +152,7 @@ def _explore(node, nav, tf_buffer, latest_map, max_goals, max_seconds):
         log.info(f'goal {goals}: {len(found)} listed; nearest {place.path_m:.1f} m, edge '
                  f'{place.width_m:.2f} m; stand ({place.stand_x:+.2f},{place.stand_y:+.2f}) '
                  f'{result}')
+    ride(f'mapping ended: {ended}')
     home_result = go(*MAPPING_HOME)
     log.info(f'home: {home_result}; {goals} goals in {time.monotonic() - started:.0f} s')
     return ended, goals, home_result
@@ -143,6 +166,8 @@ def main(argv=None):
     parser.add_argument('--out', required=True, help='folder for the map, home file and summary')
     parser.add_argument('--min-floor-m2', type=float, default=0.0,
                         help='least floor a finished map of this world shows')
+    parser.add_argument('--brain-url', help='ride-along lite: llama-server address')
+    parser.add_argument('--brain-package', help='ride-along lite: the brain package folder')
     parser.add_argument('--max-goals', type=int, default=30)
     parser.add_argument('--max-seconds', type=float, default=600.0)
     args = parser.parse_args(argv)
@@ -172,8 +197,9 @@ def main(argv=None):
         if not nav.wait_for_server(timeout_sec=60):
             log.error('Nav2 is not up: no /robot_001/navigate_to_pose in 60 s')
             return 2
+        ride = _ride_along(args.brain_url, args.brain_package, out / 'ride_along.jsonl')
         ended, goals, home_result = _explore(node, nav, tf_buffer, latest_map,
-                                             args.max_goals, args.max_seconds)
+                                             args.max_goals, args.max_seconds, ride)
     finally:
         node.destroy_node()
         rclpy.shutdown()
