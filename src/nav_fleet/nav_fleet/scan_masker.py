@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Thin rclpy wrapper around scan_filter.py's pure masking logic — subscribes to the
 lidar driver's raw scan topic, republishes a copy with the mast/antenna self-
-occlusion sectors NaN'd out on the topic Nav2/SLAM actually consume.
+occlusion sectors NaN'd out on the topic Nav2/SLAM actually consume, with a fixed
+count of readings (fixed_beams; masked readings then leave as +inf, "no return").
 
 Launched by drivers_only_launch.py (real-hardware group, same treatment as
 esp32_driver.py) — primarily via robot_boot.sh (real mission boot) and
@@ -33,11 +34,15 @@ exists between the two names — it's a pure rename, matching this file's own
 mask_sectors_deg precedent of correcting the message it's already republishing
 anyway).
 """
+import numpy as np
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import LaserScan
 
-from nav_fleet.scan_filter import mask_scan_values, parse_mask_sectors, rotate_scan_frame
+from nav_fleet.scan_filter import (
+    FIXED_BEAMS, mask_scan_values, nearest_beam_index, parse_mask_sectors, resample_scan,
+    rotate_scan_frame,
+)
 
 # RAW lidar bearings hidden from Nav2. 46-123 is the pan-tilt mast (confirmed live
 # 2026-08-10; see scan_filter.py's module docstring). A second sector, 268-277
@@ -75,6 +80,11 @@ class ScanMasker(Node):
         self.declare_parameter('mask_sectors_deg', DEFAULT_MASK_SECTORS_DEG)
         self.declare_parameter('output_frame_id', DEFAULT_OUTPUT_FRAME_ID)
         self.declare_parameter('forward_bearing_deg', DEFAULT_FORWARD_BEARING_DEG)
+        # Every published scan has exactly this many readings on a fixed grid (Release 2
+        # step 3.4, 2026-12-25). The LD19 sends 500 to 505, changing from scan to scan,
+        # and slam_toolbox refuses any scan whose count differs from the first. 0 = pass
+        # each scan through reading for reading, as before.
+        self.declare_parameter('fixed_beams', FIXED_BEAMS)
 
         output_topic = self.get_parameter('output_topic').value
         self.pub = self.create_publisher(LaserScan, output_topic, 10)
@@ -105,7 +115,27 @@ class ScanMasker(Node):
         # see the module docstring for why the vendor driver's own 'base_laser' can't
         # be trusted to line up with the TF tree.
         msg.header.frame_id = self.get_parameter('output_frame_id').value
+        n_beams = int(self.get_parameter('fixed_beams').value)
+        if n_beams > 0 and len(msg.ranges) > 0:
+            self._to_fixed_beams(msg, n_beams)
         self.pub.publish(msg)
+
+    @staticmethod
+    def _to_fixed_beams(msg, n_beams):
+        """Put the scan on a fixed grid of n_beams bearings (scan_filter.resample_scan).
+        Masked and invalid readings leave as +inf, "no return"."""
+        n_in = len(msg.ranges)
+        turn_s = msg.time_increment * n_in
+        if len(msg.intensities) == n_in:
+            pick = nearest_beam_index(n_in, msg.angle_min, msg.angle_increment, n_beams)
+            intensities = np.asarray(msg.intensities, dtype=float)[pick]
+            intensities[~np.isfinite(intensities)] = 0.0
+            msg.intensities = [float(v) for v in intensities]
+        else:
+            msg.intensities = []
+        msg.ranges, msg.angle_min, msg.angle_increment, msg.angle_max = resample_scan(
+            msg.ranges, msg.angle_min, msg.angle_increment, n_beams)
+        msg.time_increment = turn_s / n_beams
 
 
 def main():

@@ -32,10 +32,17 @@ everything ROS is imported inside main().
 """
 import argparse
 import math
+import pathlib
 import sys
 import time
 
 import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'src' / 'nav_fleet'))
+
+# The resampler lives with the scan masker, which now does the same thing live on the
+# robot (Release 2 step 3.4).
+from nav_fleet.scan_filter import FIXED_BEAMS, resample_scan  # noqa: E402,F401
 
 SCAN_TOPIC = '/robot_001/scan'
 ODOM_TOPIC = '/robot_001/odom'
@@ -44,7 +51,6 @@ STATIC_TF_TOPIC = '/robot_001/tf_static'
 
 # nav2_params.yaml amcl.initial_pose == semantic_map.SEMANTIC_MAP['home_base'], facing +y.
 DEFAULT_START_POSE = (-1.276, 1.2, 90.0)
-FIXED_BEAMS = 500
 
 # resting_gyro_offset(): a stand-still stretch = wheels reporting exactly zero for at
 # least this long. Its first and last half second are dropped (settling after a stop,
@@ -54,31 +60,6 @@ STILL_EDGE_S = 0.5
 # A "resting offset" larger than this is not an offset, it is the robot being turned
 # by hand; such a stretch is ignored. Same limit as esp32_protocol.GyroBiasEstimator.
 MAX_PLAUSIBLE_OFFSET_RPS = 0.06
-
-
-def resample_scan(ranges, angle_min, angle_increment, n_beams=FIXED_BEAMS):
-    """One scan -> exactly n_beams ranges on a fixed grid from -pi, one full turn.
-
-    Each output beam takes the reading whose bearing is nearest (no blending: averaging
-    a wall with the gap beside it would invent points in mid-air). NaN/inf readings
-    become +inf ("no return"), which slam_toolbox skips.
-    Returns (ranges list, angle_min, angle_increment, angle_max) for the new scan.
-    """
-    r = np.asarray(ranges, dtype=float).copy()
-    r[~np.isfinite(r)] = np.inf
-    src = angle_min + np.arange(len(r)) * angle_increment
-    src = (src + math.pi) % (2 * math.pi) - math.pi
-    order = np.argsort(src)
-    src, r = src[order], r[order]
-    out_inc = 2 * math.pi / n_beams
-    grid = -math.pi + np.arange(n_beams) * out_inc
-    hi = np.clip(np.searchsorted(src, grid), 0, len(src) - 1)
-    lo = np.clip(hi - 1, 0, len(src) - 1)
-    # also consider the wrap-around neighbours at the two ends of the turn
-    cands = np.stack([lo, hi, np.zeros_like(hi), np.full_like(hi, len(src) - 1)])
-    diff = np.abs((src[cands] - grid[None, :] + math.pi) % (2 * math.pi) - math.pi)
-    pick = cands[diff.argmin(axis=0), np.arange(n_beams)]
-    return ([float(x) for x in r[pick]], -math.pi, out_inc, -math.pi + (n_beams - 1) * out_inc)
 
 
 class DeadReckoner:

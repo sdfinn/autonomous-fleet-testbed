@@ -13,6 +13,8 @@ this project needs two non-contiguous sectors, hence this standalone filter.
 """
 import math
 
+import numpy as np
+
 
 def mask_scan_values(values, angle_min, angle_increment, mask_sectors_deg):
     """Returns a NEW list, same length as `values`, with every entry whose bearing
@@ -71,3 +73,44 @@ def rotate_scan_frame(angle_min, angle_max, forward_bearing_deg):
     shifted = angle_min - math.radians(forward_bearing_deg)
     new_min = math.atan2(math.sin(shifted), math.cos(shifted))
     return new_min, new_min + (angle_max - angle_min)
+
+
+# The LD19 delivers 500 to 505 readings a turn, and the count changes from scan to scan.
+# slam_toolbox's front end refuses any scan whose count differs from the first one it
+# saw, so a live map on the real robot got only the scans that happened to match
+# (Release 2 step 3.4, 2026-12-25; the offline map build has resampled since 2026-11-18).
+FIXED_BEAMS = 500
+
+
+def nearest_beam_index(n_in, angle_min, angle_increment, n_beams=FIXED_BEAMS):
+    """For a fixed grid of n_beams bearings from -pi, one full turn: which reading of an
+    n_in-reading scan lies nearest each one. Returns an integer array of length n_beams.
+
+    Nearest, not blended: averaging a wall with the gap beside it would invent points in
+    mid-air.
+    """
+    src = angle_min + np.arange(n_in) * angle_increment
+    src = (src + math.pi) % (2 * math.pi) - math.pi
+    order = np.argsort(src)
+    src = src[order]
+    grid = -math.pi + np.arange(n_beams) * (2 * math.pi / n_beams)
+    hi = np.clip(np.searchsorted(src, grid), 0, n_in - 1)
+    lo = np.clip(hi - 1, 0, n_in - 1)
+    # also consider the wrap-around neighbors at the two ends of the turn
+    cands = np.stack([lo, hi, np.zeros_like(hi), np.full_like(hi, n_in - 1)])
+    diff = np.abs((src[cands] - grid[None, :] + math.pi) % (2 * math.pi) - math.pi)
+    return order[cands[diff.argmin(axis=0), np.arange(n_beams)]]
+
+
+def resample_scan(ranges, angle_min, angle_increment, n_beams=FIXED_BEAMS):
+    """One scan -> exactly n_beams ranges on a fixed grid from -pi, one full turn.
+
+    NaN/inf readings become +inf ("no return"), which slam_toolbox skips and Nav2's
+    costmaps ignore. Returns (ranges list, angle_min, angle_increment, angle_max) for
+    the new scan.
+    """
+    r = np.asarray(ranges, dtype=float).copy()
+    r[~np.isfinite(r)] = np.inf
+    pick = nearest_beam_index(len(r), angle_min, angle_increment, n_beams)
+    out_inc = 2 * math.pi / n_beams
+    return ([float(x) for x in r[pick]], -math.pi, out_inc, -math.pi + (n_beams - 1) * out_inc)
