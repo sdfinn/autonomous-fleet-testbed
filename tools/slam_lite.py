@@ -88,10 +88,10 @@ def _ride_along(brain_url, brain_package, log_path):
     return lambda label: ride_along.fire(brain, scene, log_path, label)
 
 
-def _explore(node, nav, tf_buffer, latest_map, max_goals, max_seconds,
-             ride=lambda label: None):
-    """The self-mapping loop. Returns (ended, goals, home_result)."""
-    import numpy as np
+def nav_tools(node, nav, tf_buffer):
+    """(spin, pose, go) for a running Nav2: wait while handling messages, where SLAM
+    believes the robot is, and drive to a pose and say how it ended. Shared with
+    tools/slam_drive.py (hand-given goals on the real robot)."""
     import rclpy
     from nav2_msgs.action import NavigateToPose
 
@@ -123,6 +123,32 @@ def _explore(node, nav, tf_buffer, latest_map, max_goals, max_seconds,
             return 'TIMED OUT'
         return {4: 'SUCCEEDED', 5: 'CANCELED', 6: 'ABORTED'}.get(
             result.result().status, str(result.result().status))
+
+    return spin, pose, go
+
+
+def save_map(map_base, use_sim_time=True):
+    """Save the live map with Nav2's map_saver as <map_base>.yaml and .pgm. Returns the
+    yaml's path, or None with the reason logged."""
+    map_base = pathlib.Path(map_base)
+    saved = subprocess.run(
+        ['ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-f', str(map_base), '--ros-args',
+         '-r', 'map:=/robot_001/map', '-p',
+         f'use_sim_time:={"true" if use_sim_time else "false"}'],
+        capture_output=True, text=True, timeout=60)
+    map_yaml = map_base.with_suffix('.yaml')
+    if saved.returncode != 0 or not map_yaml.exists():
+        log.error(f'the map was not saved: {saved.stdout[-400:]} {saved.stderr[-400:]}')
+        return None
+    return map_yaml
+
+
+def _explore(node, nav, tf_buffer, latest_map, max_goals, max_seconds,
+             ride=lambda label: None):
+    """The self-mapping loop. Returns (ended, goals, home_result)."""
+    import numpy as np
+
+    spin, pose, go = nav_tools(node, nav, tf_buffer)
 
     started, visited, goals, ended = time.monotonic(), [], 0, 'the goal limit'
     spin(3)
@@ -204,14 +230,8 @@ def main(argv=None):
         node.destroy_node()
         rclpy.shutdown()
 
-    map_base = out / 'slam_lite_map'
-    saved = subprocess.run(
-        ['ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-f', str(map_base), '--ros-args',
-         '-r', 'map:=/robot_001/map', '-p', 'use_sim_time:=true'],
-        capture_output=True, text=True, timeout=60)
-    map_yaml = map_base.with_suffix('.yaml')
-    if saved.returncode != 0 or not map_yaml.exists():
-        log.error(f'the map was not saved: {saved.stdout[-400:]} {saved.stderr[-400:]}')
+    map_yaml = save_map(out / 'slam_lite_map')
+    if map_yaml is None:
         return 2
     save_home(map_yaml, MAPPING_HOME, note='where this mapping run started')
 

@@ -13,7 +13,7 @@
 # Env vars the CALLER (tools/mission2_run.py's JetsonExecutor for HIL,
 # scripts/robot_boot.sh for the real robot, scripts/hil_stage.sh smoke/smoke-ci for
 # the bench smoke test) must set via `docker run -e`:
-#   ROBOT_MODE          'mission' or 'smoke_test' — REQUIRED, no implicit default
+#   ROBOT_MODE          'mission', 'slam' or 'smoke_test' — REQUIRED, no implicit default
 #                        (design spec §ROBOT_MODE branching: standalone power-on can
 #                        never run a smoke test — robot_boot.sh hardcodes 'mission').
 #   USE_SIM_TIME        'true' (HIL) or 'false' (real robot) — both modes
@@ -27,6 +27,16 @@
 #                            workstation's JetsonExecutor judges from the
 #                            printed MISSION2_RESULT line instead.
 #   RUNNER_TYPE, POWER_MODE  passed through to telemetry (unchanged convention)
+# slam mode (Release 2 step 3.5, 2026-12-25): Nav2 in SLAM mode (slam_toolbox in place
+# of the saved map and AMCL), then one mapping drive with goals given by hand
+# (tools/slam_drive.py), then the map and its home file are saved. No mission runs.
+#   SLAM_OUT            REQUIRED: folder for the map, home file and summary (a path
+#                        inside the container that the caller has mounted)
+#   SLAM_GOALS          'x,y,heading_deg;...' in the live map's own frame (start spot =
+#                        0,0, x = the way the robot faced). Empty/unset: the robot does
+#                        not move; the map is what the lidar sees from where it stands.
+#   SLAM_DWELL_S        seconds to stand still before the first goal (default 10)
+#   SLAM_MAX_REACH_M    refuse a goal farther than this from the start spot (default 4)
 # Optional (smoke_test mode only):
 #   Branches on USE_SIM_TIME (final-review C1, 2026-08-11):
 #   - USE_SIM_TIME=true  (smoke_ci() -- CI's sim-regression path): the ORIGINAL
@@ -92,7 +102,7 @@ mkdir -p /ros2_ws/reports
 # §ROBOT_MODE branching: "Standalone power-on can never run a smoke test";
 # robot_boot.sh hardcodes ROBOT_MODE=mission, never a variable that could be left
 # set wrong).
-: "${ROBOT_MODE:?ROBOT_MODE must be set to 'mission' or 'smoke_test' — no implicit default}"
+: "${ROBOT_MODE:?ROBOT_MODE must be set to 'mission', 'slam' or 'smoke_test' — no implicit default}"
 
 case "$ROBOT_MODE" in
   mission)
@@ -120,6 +130,43 @@ case "$ROBOT_MODE" in
     done
     echo "=== [container-entrypoint] Nav2 active — starting Mission 2 ==="
     python3 -m nav_fleet.mission_runner --mission2
+    ;;
+
+  slam)
+    : "${SLAM_OUT:?SLAM_OUT must name the folder for the map (slam mode)}"
+    mkdir -p "$SLAM_OUT"
+    NAV2_LOG="/ros2_ws/reports/nav2_container_$(date +%Y%m%dT%H%M%S).log"
+    rm -f "$NAV2_LOG"
+    (nohup ros2 launch nav_fleet nav2_only_launch.py \
+       use_sim_time:="${USE_SIM_TIME}" \
+       slam:=true \
+       > "$NAV2_LOG" 2>&1 < /dev/null &)
+
+    # In SLAM mode there is no localization manager (no map_server, no AMCL): wait for
+    # the navigation one by name.
+    echo "=== [container-entrypoint] waiting up to 120s for Nav2 (SLAM mode) to report active ==="
+    deadline=$((SECONDS + 120))
+    until grep -q 'lifecycle_manager_navigation.*Managed nodes are active' "$NAV2_LOG" 2>/dev/null; do
+      if (( SECONDS >= deadline )); then
+        echo "FATAL: Nav2 (SLAM mode) not active within 120s — see $NAV2_LOG" >&2
+        tail -n 40 "$NAV2_LOG" >&2 || true
+        exit 1
+      fi
+      sleep 3
+    done
+    echo "=== [container-entrypoint] Nav2 active in SLAM mode — starting the mapping drive ==="
+    SLAM_ARGS=(--out "$SLAM_OUT" --goals "${SLAM_GOALS:-}" --dwell-s "${SLAM_DWELL_S:-10}")
+    [ -n "${SLAM_MAX_REACH_M:-}" ] && SLAM_ARGS+=(--max-reach-m "$SLAM_MAX_REACH_M")
+    [ "${USE_SIM_TIME}" = "true" ] && SLAM_ARGS+=(--sim-time)
+    SLAM_RC=0
+    python3 -m tools.slam_drive "${SLAM_ARGS[@]}" || SLAM_RC=$?
+    # This container runs as root; hand the map to whoever owns the folder it was asked
+    # to write into, so the robot's own user can read, copy and remove it.
+    chown -R --reference="$SLAM_OUT" "$SLAM_OUT" 2>/dev/null || true
+    # slam_toolbox's own warnings (a refused scan, a dropped message) belong beside the map.
+    grep -iE 'slam_toolbox.*(warn|error)|LaserRangeScan contains' "$NAV2_LOG" > "$SLAM_OUT/slam_warnings.log" 2>/dev/null || true
+    cp "$NAV2_LOG" "$SLAM_OUT/nav2_slam.log" 2>/dev/null || true
+    exit "$SLAM_RC"
     ;;
 
   smoke_test)
@@ -208,7 +255,7 @@ case "$ROBOT_MODE" in
     ;;
 
   *)
-    echo "FATAL: ROBOT_MODE must be 'mission' or 'smoke_test', got '${ROBOT_MODE}'" >&2
+    echo "FATAL: ROBOT_MODE must be 'mission', 'slam' or 'smoke_test', got '${ROBOT_MODE}'" >&2
     exit 1
     ;;
 esac

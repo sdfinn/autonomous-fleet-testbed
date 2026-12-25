@@ -538,8 +538,9 @@ echo "=== [robot-boot] running ${IMAGE} (real-robot context, operator ball place
 # in this project already uses. MISSION2_SELF_REPORT=1: no ground-truth judging (no
 # Gazebo on the real robot) — mission_runner logs each leg's own self-reported
 # PASS/FAIL instead; analysis of the resulting logs/photos happens after, manually.
-# ROBOT_MODE=mission is hardcoded here, never a variable — standalone power-on can
-# never run a smoke test (design spec). skip_nav2 is NOT set here — its default
+# ROBOT_MODE is 'mission' unless ROBOT_BOOT_SLAM asks for a mapping drive (below); it is
+# never 'smoke_test' from here — standalone power-on can never run a smoke test (design
+# spec). skip_nav2 is NOT set here — its default
 # (false) means Nav2 runs exactly as it always has.
 # (The map is chosen just below.)
 #
@@ -551,8 +552,38 @@ echo "=== [robot-boot] running ${IMAGE} (real-robot context, operator ball place
 # but its hallway is not, and its home pose is ~0.6 m from where the robot is really
 # put down -- the cause of the 2026-11-16 and 2026-11-18 home errors (see
 # docs/sessions/2026-11-18.md). Build the real map with scripts/build_map_from_bag.sh.
+#
+# SLAM mode (Release 2 step 3.5, 2026-12-25): ROBOT_BOOT_SLAM=1 makes this run a MAPPING
+# drive in place of a mission. Everything above is the same (drivers, obstacle guard,
+# battery, IMU, detector, bag, video); the container starts Nav2 with slam_toolbox in
+# place of the saved map and AMCL, drives to goals given by hand, comes home, and saves
+# the map and its home file to ~/fleet-ci-data/maps/live_<ts>/. No saved map is used,
+# so there is no start-pose check: home is wherever the robot stands when it starts,
+# facing the way it faces.
+#   ROBOT_BOOT_SLAM=1                    a mapping drive, not a mission
+#   ROBOT_BOOT_SLAM_GOALS='x,y,deg;...'  where to drive, in meters from the start spot
+#                                        (x = ahead, y = left; heading 0 = as started).
+#                                        Unset: the robot does NOT move at all.
+#   ROBOT_BOOT_SLAM_DWELL_S=<s>          stand still this long first (default 10)
+#   ROBOT_BOOT_SLAM_MAX_REACH_M=<m>      refuse a goal farther than this (default 4)
 REAL_MAP_DIR="$HOME/fleet-ci-data/maps"
-if [ -f "$REAL_MAP_DIR/bedroom_real.yaml" ] && [ -f "$REAL_MAP_DIR/bedroom_real.pgm" ]; then
+SLAM_MODE="${ROBOT_BOOT_SLAM:-}"
+if [ -n "$SLAM_MODE" ]; then
+  SLAM_DIR="$REAL_MAP_DIR/live_${TS}"
+  mkdir -p "$SLAM_DIR"
+  [ -d "$SLAM_DIR" ] || { echo "FATAL: could not create ${SLAM_DIR} for the live map" >&2; exit 1; }
+  if [ -n "${ROBOT_BOOT_SLAM_GOALS:-}" ]; then
+    echo "=== [robot-boot] SLAM mode: a MAPPING drive, not a mission; goals: ${ROBOT_BOOT_SLAM_GOALS}; map to ${SLAM_DIR} ==="
+  else
+    echo "=== [robot-boot] SLAM mode: no goals given -- the robot will NOT move; map of what it sees from here to ${SLAM_DIR} ==="
+  fi
+  MAP_ARGS=()
+  MODE_ARGS=(-e ROBOT_MODE=slam
+             -e "SLAM_OUT=/root/fleet-ci-data/maps/live_${TS}"
+             -e "SLAM_GOALS=${ROBOT_BOOT_SLAM_GOALS:-}")
+  [ -n "${ROBOT_BOOT_SLAM_DWELL_S:-}" ] && MODE_ARGS+=(-e "SLAM_DWELL_S=${ROBOT_BOOT_SLAM_DWELL_S}")
+  [ -n "${ROBOT_BOOT_SLAM_MAX_REACH_M:-}" ] && MODE_ARGS+=(-e "SLAM_MAX_REACH_M=${ROBOT_BOOT_SLAM_MAX_REACH_M}")
+elif [ -f "$REAL_MAP_DIR/bedroom_real.yaml" ] && [ -f "$REAL_MAP_DIR/bedroom_real.pgm" ]; then
   echo "=== [robot-boot] map: the robot's own map, ${REAL_MAP_DIR}/bedroom_real.yaml ==="
   MAP_ARGS=(-v "$REAL_MAP_DIR/bedroom_real.yaml:/ros2_ws/src/nav_fleet/maps/bedroom_real.yaml:ro"
             -v "$REAL_MAP_DIR/bedroom_real.pgm:/ros2_ws/src/nav_fleet/maps/bedroom_real.pgm:ro"
@@ -576,6 +607,12 @@ if [ -n "${ROBOT_BOOT_NAV2_PARAMS:-}" ]; then
   PARAMS_ARGS=(-v "$ROBOT_BOOT_NAV2_PARAMS:/ros2_ws/install/nav_fleet/share/nav_fleet/config/nav2_params.yaml:ro"
                -v "$ROBOT_BOOT_NAV2_PARAMS:/ros2_ws/src/nav_fleet/config/nav2_params.yaml:ro")
 fi
+# A mission (the normal case; SLAM mode set MODE_ARGS above).
+if [ -z "$SLAM_MODE" ]; then
+  MODE_ARGS=(-e MISSION2_SELF_REPORT=1 -e ROBOT_MODE=mission)
+  [ -n "${MISSION2_IGNORE_REACTIONS:-}" ] && MODE_ARGS+=(-e MISSION2_IGNORE_REACTIONS=1)
+  [ -n "${ROBOT_BOOT_NO_START_POSE_CHECK:-}" ] && MODE_ARGS+=(-e MISSION_START_POSE_CHECK=off)
+fi
 docker rm -f robot_mission 2>/dev/null || true
 mkdir -p "$REPO/reports"
 # Navigation-only diagnostic runs (2026-11-16): the container only sees env vars
@@ -595,13 +632,10 @@ set -m
   -v "$HOME/fleet-ci-data:/root/fleet-ci-data" \
   -e USE_SIM_TIME=false \
   -e CYCLONEDDS_SCOPE="$CYCLONEDDS_SCOPE" \
-  "${MAP_ARGS[@]}" \
+  ${MAP_ARGS[@]+"${MAP_ARGS[@]}"} \
   ${PARAMS_ARGS[@]+"${PARAMS_ARGS[@]}"} \
-  -e MISSION2_SELF_REPORT=1 \
   -e RUNNER_TYPE=real_robot \
-  -e ROBOT_MODE=mission \
-  ${MISSION2_IGNORE_REACTIONS:+-e MISSION2_IGNORE_REACTIONS=1} \
-  ${ROBOT_BOOT_NO_START_POSE_CHECK:+-e MISSION_START_POSE_CHECK=off} \
+  "${MODE_ARGS[@]}" \
   "$IMAGE" bash /ros2_ws/scripts/container_entrypoint.sh \
   2>&1 < /dev/null | tee "$LOG_DIR/robot_boot_${TS}.log") &
 MISSION_PID=$!
@@ -611,5 +645,8 @@ wait "$MISSION_PID" || MISSION_RC=$?
 MISSION_PID=""
 if [ -n "$BAG_PID" ]; then
   echo "=== [robot-boot] mission exited with ${MISSION_RC}; bag: ${BAG_DIR} ==="
+fi
+if [ -n "$SLAM_MODE" ]; then
+  echo "=== [robot-boot] mapping drive exited with ${MISSION_RC}; map: ${SLAM_DIR}/live_map.yaml ==="
 fi
 exit "$MISSION_RC"

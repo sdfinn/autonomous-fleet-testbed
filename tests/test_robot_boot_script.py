@@ -893,3 +893,71 @@ def test_no_camera_means_no_video_and_says_so(boot_env):
     out = _finish(_start(env))
     assert 'no mast camera video' in out
     assert 'mast_start' not in _events(events)
+
+
+# --- ROBOT_BOOT_SLAM: a mapping drive in SLAM mode in place of a mission (step 3.5) ---
+def test_a_normal_run_is_still_a_mission(boot_env):
+    env, events, _ = boot_env
+    env['FAKE_MISSION_SECONDS'] = '1'
+    out = _finish(_start(env))
+    line = _docker_run_line(events)
+    assert '-e ROBOT_MODE=mission' in line
+    assert '-e MISSION2_SELF_REPORT=1' in line
+    assert 'ROBOT_MODE=slam' not in line and 'SLAM_' not in line
+    assert 'SLAM mode' not in out
+
+
+def test_diagnostic_switches_still_reach_a_mission(boot_env):
+    env, events, _ = boot_env
+    env.update(FAKE_MISSION_SECONDS='1', MISSION2_IGNORE_REACTIONS='1',
+               ROBOT_BOOT_NO_START_POSE_CHECK='1')
+    _finish(_start(env))
+    line = _docker_run_line(events)
+    assert '-e MISSION2_IGNORE_REACTIONS=1' in line
+    assert '-e MISSION_START_POSE_CHECK=off' in line
+
+
+def test_slam_mode_runs_a_mapping_drive_with_the_goals_given_and_no_saved_map(boot_env):
+    env, events, home = boot_env
+    maps = home / 'fleet-ci-data' / 'maps'
+    maps.mkdir(parents=True)
+    (maps / 'bedroom_real.yaml').write_text('image: bedroom_real.pgm\n')
+    (maps / 'bedroom_real.pgm').write_bytes(b'P5 1 1 255 \x00')
+    env.update(FAKE_MISSION_SECONDS='1', ROBOT_BOOT_SLAM='1',
+               ROBOT_BOOT_SLAM_GOALS='1.0,0,0;1.0,0.8,90')
+    out = _finish(_start(env))
+
+    line = _docker_run_line(events)
+    assert '-e ROBOT_MODE=slam' in line
+    assert '-e SLAM_GOALS=1.0,0,0;1.0,0.8,90' in line
+    assert 'ROBOT_MODE=mission' not in line and 'MISSION2_SELF_REPORT' not in line
+    assert 'NAV2_MAP_FILE' not in line and 'bedroom_real' not in line   # no saved map
+    live = [d for d in maps.iterdir() if d.name.startswith('live_')]
+    assert len(live) == 1 and live[0].is_dir()           # made here, so it is ours
+    assert f'-e SLAM_OUT=/root/fleet-ci-data/maps/{live[0].name}' in line
+    assert 'a MAPPING drive, not a mission' in out
+    assert f'map: {live[0]}/live_map.yaml' in out
+    # Everything that protects a mission still runs for a mapping drive.
+    assert 'obstacle_guard:=true' in _drivers_line(events)
+    assert any(e.startswith('bag_start') for e in _events(events))
+    assert any(e.startswith('detector_start') for e in _events(events))
+
+
+def test_slam_mode_without_goals_says_the_robot_will_not_move(boot_env):
+    env, events, _ = boot_env
+    env.update(FAKE_MISSION_SECONDS='1', ROBOT_BOOT_SLAM='1')
+    out = _finish(_start(env))
+    line = _docker_run_line(events)
+    assert '-e ROBOT_MODE=slam' in line
+    assert line.split('SLAM_GOALS=', 1)[1][:1] in ('', ' ')      # empty: no goals
+    assert 'the robot will NOT move' in out
+
+
+def test_slam_mode_passes_the_dwell_and_the_reach_limit_when_set(boot_env):
+    env, events, _ = boot_env
+    env.update(FAKE_MISSION_SECONDS='1', ROBOT_BOOT_SLAM='1', ROBOT_BOOT_SLAM_DWELL_S='30',
+               ROBOT_BOOT_SLAM_MAX_REACH_M='1.5')
+    _finish(_start(env))
+    line = _docker_run_line(events)
+    assert '-e SLAM_DWELL_S=30' in line
+    assert '-e SLAM_MAX_REACH_M=1.5' in line
