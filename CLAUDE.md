@@ -61,7 +61,7 @@ First note (2026-11-15, doorway): this repo's `tools/mission2_run.py`
 `_judge_and_log_leg` ignores the mission's own `ok` flag, so a failed navigate leg
 can still be judged PASS (verified true here 2026-11-16; not fixed).
 
-## Current status — START HERE (last real work 2026-12-24)
+## Current status — START HERE (last real work 2026-12-25)
 
 **Release 1 is signed off (Mike, 2026-12-23): tag `r1-complete`.** Two floor runs on
 `8a80c0c` (`docs/sessions/2026-12-23.md`): a plain Mission 2 passed all three parts;
@@ -91,8 +91,8 @@ two missions with NOTHING retrained, then what broke and why. Sign-off is all 17
 builder, WiFi camera, plain English. The house is one story, no steps. Demo video
 skipped for now.
 
-**Live SLAM in the simulator (Release 2 item 2, every step done 2026-12-24; Mike has
-not yet called the item done).** Detail: `docs/sessions/2026-12-24.md` sections 6 to 18.
+**Live SLAM in the simulator (Release 2 item 2, done: Mike, 2026-12-25).** Detail:
+`docs/sessions/2026-12-24.md` sections 6 to 18.
 - **SLAM mode:** `sim_launch.py slam:=true world:=bedroom_slam.sdf spawn_x:=-0.45
   spawn_y:=4.2 spawn_yaw:=0.0` (`slam_toolbox` in place of the saved map and AMCL;
   north is up when the robot starts facing east). `slam_toolbox` only draws the map;
@@ -122,6 +122,25 @@ not yet called the item done).** Detail: `docs/sessions/2026-12-24.md` sections 
 - **Numbering (Mike):** item.step.part (2.3.4), the full number every time.
 - **Not a one-off (Mike):** three rooms, then the next rooms unchanged, then someone
   else's house. This house's particulars live in data, never in code or training.
+
+**Live SLAM on the robot (Release 2 item 3, in progress; steps 3.1 to 3.10 in
+`planning/Releases2Plus.md`).**
+- **Every scan leaves `scan_masker` with 500 readings** (`fixed_beams`; step 3.4). The
+  LD19 sends 499 to 508 and `slam_toolbox` refuses a count that differs from the
+  first. Masked and invalid readings leave as +inf ("no return"), not NaN.
+- **A mapping drive on the robot:** `ROBOT_BOOT_SLAM=1 scripts/robot_boot.sh` (step
+  3.5): the container's `slam` mode, then `tools/slam_drive.py`. Goals are given by
+  hand (`ROBOT_BOOT_SLAM_GOALS='x,y,deg;...'`, meters from the start spot); with none
+  the robot does not move. Map and home file: `~/fleet-ci-data/maps/live_<ts>/`.
+  Passed in the simulator; not yet run on the HIL stack or the robot.
+- **First floor run (Mike, 2026-12-25): the bedroom only, door closed.** Goals by
+  hand in item 3; the robot choosing its own places on the floor is item 4. A real map
+  is judged by tape measurements and against `bedroom_real`.
+- **SLAM almost never corrects in a turn on the spot, on real data too** (replay of
+  the 2026-11-18 drive: 5 corrections in 1,681 deg of turning, 80 while driving).
+  Cause not found (step 3.1). Replay: `scripts/build_map_from_bag.sh` uses the same
+  settings as SLAM mode; logger in `reports/slam_20261225/`.
+- `robot_boot.sh` does not start the brain's `llama-server` (needed for step 3.6).
 
 **The brain in this repo (Release 2 item 1, done 2026-12-24).** The Jetson's CI
 runner was registered again on 2026-12-24 and the self-test passed in CI's stage 4.
