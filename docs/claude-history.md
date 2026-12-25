@@ -2888,3 +2888,97 @@ before a goal is dispatched; whether the Jetson's ad-hoc diagnostic scripts
 cold boot under `robot-mission.service`; `test_nav_runner.py` rclpy-teardown
 ordering bug (see Gotchas); Release 1→2 branching/`r1-complete` tag; self-hosted-runner
 CI docs.
+
+
+# Moved from CLAUDE.md 2026-12-25
+
+The two live-SLAM blocks as they stood before the close of 2026-12-25 (shortened in CLAUDE.md that day).
+
+**Live SLAM in the simulator (Release 2 item 2, done: Mike, 2026-12-25).** Detail:
+`docs/sessions/2026-12-24.md` sections 6 to 18.
+- **SLAM mode:** `sim_launch.py slam:=true world:=bedroom_slam.sdf spawn_x:=-0.45
+  spawn_y:=4.2 spawn_yaw:=0.0` (`slam_toolbox` in place of the saved map and AMCL;
+  north is up when the robot starts facing east). `slam_toolbox` only draws the map;
+  where to drive is OUR code.
+- **Never-seen squares are a wall to the planner:** `allow_unknown: false` AND the
+  global costmap's `track_unknown_space: true` (both needed; pinned by a test).
+- **`nav_fleet/frontiers.py`** lists where reachable floor meets never-seen squares,
+  for a robot with a size; empty list = map finished; `next_place` = nearest, dropped
+  after two visits (arrived is not achieved). **`nav_fleet/map_score.py`** scores a
+  saved map against the world's `.sdf` (pass, Mike: 90% within 10 cm, none beyond
+  15 cm, coverage 90%); it is silent about a room never entered. **`nav_fleet/home.py`:**
+  while mapping, home is where mapping started, (0, 0, 0); a saved map carries its home
+  in `<map>.home.yaml`. Home must stay flexible: defined for a map, or where the robot
+  woke up (Mike).
+- **`tools/slam_lite.py`** = one self-mapping run, judged; it is CI's stage-2 "SLAM
+  lite" (about 4 minutes) and passed there. On the Jetson through the HIL stack, by
+  hand, one run: passed, 3.06 GB used at the peak, 4.49 GB available
+  (`reports/slam_hil_20261224/`, script `hil_slam.sh`). The arm64 image has
+  `slam_toolbox`; CI's stage 4 does not start SLAM mode.
+- **The brain does not choose where to map, for now (Mike, 2026-12-24):** plain code
+  does. `brain/ride_along.py` fires one scene and forgets it (plumbing only). Item 6
+  as written ("the brain leads mapping") is delayed; do not re-argue.
+- **Known, accepted for now:** a turn on the spot moves the simulated robot up to
+  12 cm, wheel odometry does not see it and SLAM mostly follows odometry, so the
+  believed position is off by up to about 15 cm depending on heading. First job of
+  item 3, with the real robot's bags. Do not "fix" the simulator's pivot.
+- **Numbering (Mike):** item.step.part (2.3.4), the full number every time.
+- **Not a one-off (Mike):** three rooms, then the next rooms unchanged, then someone
+  else's house. This house's particulars live in data, never in code or training.
+
+**Live SLAM on the robot (Release 2 item 3, in progress; steps 3.1 to 3.10 in
+`planning/Releases2Plus.md`).**
+- **Every scan leaves `scan_masker` with 500 readings** (`fixed_beams`; step 3.4). The
+  LD19 sends 499 to 508 and `slam_toolbox` refuses a count that differs from the
+  first. Masked and invalid readings leave as +inf ("no return"), not NaN.
+- **A mapping drive on the robot:** `ROBOT_BOOT_SLAM=1 scripts/robot_boot.sh` (step
+  3.5): the container's `slam` mode, then `tools/slam_drive.py`. Goals are given by
+  hand (`ROBOT_BOOT_SLAM_GOALS='x,y,deg;...'`, meters from the start spot); with none
+  the robot does not move. Map and home file: `~/fleet-ci-data/maps/live_<ts>/`.
+  Passed in the simulator; not yet run on the HIL stack or the robot.
+- **First floor run (Mike, 2026-12-25): the bedroom only, door closed.** Goals by
+  hand in item 3; the robot choosing its own places on the floor is item 4. A real map
+  is judged by tape measurements and against `bedroom_real`.
+- **SLAM almost never corrects in a turn on the spot, on real data too** (replay of
+  the 2026-11-18 drive: 5 corrections in 1,681 deg of turning, 80 while driving).
+  Cause not found (step 3.1). Replay: `scripts/build_map_from_bag.sh` uses the same
+  settings as SLAM mode; logger in `reports/slam_20261225/`.
+- `robot_boot.sh` does not start the brain's `llama-server` (needed for step 3.6).
+
+
+
+The brain block as it stood before the close of 2026-12-25:
+
+**The brain in this repo (Release 2 item 1, done 2026-12-24).** The Jetson's CI
+runner was registered again on 2026-12-24 and the self-test passed in CI's stage 4.
+Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
+- **Code:** `brain/brain_loop.py` and `brain/selftest.py` (plain Python, no packages;
+  a copy of both travels inside every brain release package, under its checksums),
+  `tools/brain_package.py` (`rebuild` a package under a new name, `check` its files),
+  `scripts/brain_selftest.sh` (runs a package's self-test on this machine).
+- **Outside the repo, never in git:** `~/fleet-ci-data/brain/brain-r2.0/` on both
+  machines (the network file is private) and, on the Jetson,
+  `~/fleet-ci-data/brain/llama-b12870/` (`llama-server` and its libraries, copied from
+  `~/slm-test/build/bin`).
+- **`brain-r2.0` is the inherited `brain-r1` rebuilt:** 924 of 924 orders the same as
+  recorded (workstation); quick self-test on the Jetson 93 of 93, about 0.55 s a
+  decision, scenes read at about 2,200 tokens a second.
+- **CI's Jetson stage runs the quick self-test before the HIL stack comes up.** It
+  also fails a run that read scenes slower than 1,200 tokens a second: on the
+  processor the answers are the same and only the speed tells. The workstation's
+  `llama-server` finds CUDA only with the slm project's Python libraries
+  (`BRAIN_EXTRA_LIBS`); without them it runs on the processor (about 550).
+- **The describer canary is gone** (`tools/vlm_canary.py`, its CI step, its hooks in
+  `mission2_run.py` and the report; last commit that has it: `b73f1ce`). The Ollama
+  service on the Jetson is stopped and disabled (2026-12-23), still installed;
+  `tools/agentic_loop.py` still uses Ollama on the workstation.
+- **The brain fits beside the detector and a driving mission on the Jetson**
+  (2026-12-24, HIL stack, `reports/brain_beside_hil_20261224/`): 3.1 GB used at the
+  peak of 7.5, 4.4 GB still available, no swap; a decision about 17% slower with the
+  GPU shared (0.67 to 0.80 s, slowest 1.4 s); 924 of 924 orders the same; Mission 2
+  passed beside it. Not measured: the real driver layer, SLAM, bag and video (taken in
+  Release 2 item 3).
+- **The brain decides nothing in a mission yet.**
+- **A second simulated Mission 2 needs the simulator restarted:** the red part ends
+  2.57 m from home and the start-pose check refuses the next run.
+

@@ -91,88 +91,81 @@ two missions with NOTHING retrained, then what broke and why. Sign-off is all 17
 builder, WiFi camera, plain English. The house is one story, no steps.
 
 **Live SLAM in the simulator (Release 2 item 2, done: Mike, 2026-12-25).** Detail:
-`docs/sessions/2026-12-24.md` sections 6 to 18.
+`docs/sessions/2026-12-24.md` sections 6 to 18; the longer block this replaces is in
+`docs/claude-history.md`, "Moved from CLAUDE.md 2026-12-25".
 - **SLAM mode:** `sim_launch.py slam:=true world:=bedroom_slam.sdf spawn_x:=-0.45
-  spawn_y:=4.2 spawn_yaw:=0.0` (`slam_toolbox` in place of the saved map and AMCL;
-  north is up when the robot starts facing east). `slam_toolbox` only draws the map;
-  where to drive is OUR code.
+  spawn_y:=4.2 spawn_yaw:=0.0`. `slam_toolbox` only draws the map; where to drive is
+  OUR code.
 - **Never-seen squares are a wall to the planner:** `allow_unknown: false` AND the
   global costmap's `track_unknown_space: true` (both needed; pinned by a test).
-- **`nav_fleet/frontiers.py`** lists where reachable floor meets never-seen squares,
-  for a robot with a size; empty list = map finished; `next_place` = nearest, dropped
-  after two visits (arrived is not achieved). **`nav_fleet/map_score.py`** scores a
-  saved map against the world's `.sdf` (pass, Mike: 90% within 10 cm, none beyond
-  15 cm, coverage 90%); it is silent about a room never entered. **`nav_fleet/home.py`:**
-  while mapping, home is where mapping started, (0, 0, 0); a saved map carries its home
-  in `<map>.home.yaml`. Home must stay flexible: defined for a map, or where the robot
-  woke up (Mike).
-- **`tools/slam_lite.py`** = one self-mapping run, judged; it is CI's stage-2 "SLAM
-  lite" (about 4 minutes) and passed there. On the Jetson through the HIL stack, by
-  hand, one run: passed, 3.06 GB used at the peak, 4.49 GB available
-  (`reports/slam_hil_20261224/`, script `hil_slam.sh`). The arm64 image has
-  `slam_toolbox`; CI's stage 4 does not start SLAM mode.
+- **`nav_fleet/frontiers.py`** lists reachable places next to never-seen squares (empty
+  = map finished). **`nav_fleet/map_score.py`** scores a saved map against the world's
+  `.sdf` (pass, Mike: 90% within 10 cm, none beyond 15 cm, coverage 90%).
+  **`nav_fleet/home.py`:** while mapping, home is where mapping started; a saved map
+  carries its home in `<map>.home.yaml`. Home must stay flexible (Mike).
+- **`tools/slam_lite.py`** = one self-mapping run, judged; CI's stage-2 "SLAM lite".
+  CI's stage 4 does not start SLAM mode.
 - **The brain does not choose where to map, for now (Mike, 2026-12-24):** plain code
-  does. `brain/ride_along.py` fires one scene and forgets it (plumbing only). Item 6
-  as written ("the brain leads mapping") is delayed; do not re-argue.
-- **Known, accepted for now:** a turn on the spot moves the simulated robot up to
-  12 cm, wheel odometry does not see it and SLAM mostly follows odometry, so the
-  believed position is off by up to about 15 cm depending on heading. First job of
-  item 3, with the real robot's bags. Do not "fix" the simulator's pivot.
+  does. Item 6 as written is delayed; do not re-argue.
 - **Numbering (Mike):** item.step.part (2.3.4), the full number every time.
 - **Not a one-off (Mike):** three rooms, then the next rooms unchanged, then someone
   else's house. This house's particulars live in data, never in code or training.
 
 **Live SLAM on the robot (Release 2 item 3, in progress; steps 3.1 to 3.10 in
-`planning/Releases2Plus.md`).**
-- **Every scan leaves `scan_masker` with 500 readings** (`fixed_beams`; step 3.4). The
-  LD19 sends 499 to 508 and `slam_toolbox` refuses a count that differs from the
-  first. Masked and invalid readings leave as +inf ("no return"), not NaN.
+`planning/Releases2Plus.md`; detail `docs/sessions/2026-12-25.md`).**
+- **Every scan leaves `scan_masker` with 500 readings** (`fixed_beams`; step 3.4):
+  the LD19 sends 499 to 508 and `slam_toolbox` refuses a varying count. Masked and
+  invalid readings leave as +inf, not NaN (Mission 2 and AMCL on the real robot have
+  not run with that yet).
 - **A mapping drive on the robot:** `ROBOT_BOOT_SLAM=1 scripts/robot_boot.sh` (step
-  3.5): the container's `slam` mode, then `tools/slam_drive.py`. Goals are given by
-  hand (`ROBOT_BOOT_SLAM_GOALS='x,y,deg;...'`, meters from the start spot); with none
-  the robot does not move. Map and home file: `~/fleet-ci-data/maps/live_<ts>/`.
-  Passed in the simulator; not yet run on the HIL stack or the robot.
-- **First floor run (Mike, 2026-12-25): the bedroom only, door closed.** Goals by
-  hand in item 3; the robot choosing its own places on the floor is item 4. A real map
-  is judged by tape measurements and against `bedroom_real`.
-- **SLAM almost never corrects in a turn on the spot, on real data too** (replay of
-  the 2026-11-18 drive: 5 corrections in 1,681 deg of turning, 80 while driving).
-  Cause not found (step 3.1). Replay: `scripts/build_map_from_bag.sh` uses the same
-  settings as SLAM mode; logger in `reports/slam_20261225/`.
+  3.5), goals by hand: `ROBOT_BOOT_SLAM_GOALS='x,y,deg;...'`, meters from the start
+  spot; none = the robot does not move. Map: `~/fleet-ci-data/maps/live_<ts>/`.
+  Ran on the robot 2026-12-25, bedroom, door closed: stood still PASS; 0.8 m and
+  home PASS (clean map; 8 ft on the map was 7 ft 6 in by tape).
+- **The lidar cannot see low things, and the map calls that floor clear** (third run:
+  the robot drove into a desk chair's star base; only its thin post is at the lidar's
+  18 cm). Before a drive over unchecked floor: block or remove such things (step 3.7).
+- **Slip stop** (`slip_stop.py`, 2026-12-25): after a confirmed wheel slip,
+  `slip_monitor` publishes `/robot_001/slip/blocked` and `esp32_driver` (and the
+  simulator's `sim_wheel_hold`) refuse that direction until the robot backs off 8 cm
+  or turns 0.8 rad; backing up and turning pass. Works in the simulator against a
+  10 cm box; NOT yet run on the robot. Nav2 retries into the unseen thing (the map
+  is unchanged). `stop_on_slip: false` = observe only.
+- **SLAM does not correct in a turn on the spot because `slam_toolbox` uses a scan
+  only after the robot has TRAVELED** (step 3.1). `check_min_dist_and_heading_precisely`
+  with a 0.5 rad heading step cut the turn error from 12.8 to under 5 cm but lost one
+  full simulator run badly: it stays OFF. On the floor SLAM was about 18 cm off after
+  one out-and-back. Do not "fix" the simulator's pivot.
+- **Battery lines:** start 10.5 V, critical 9.9 V (3 s middle value; motion refused).
+  A stall pulled the pack from 11.75 to 9.74 V. Mike's idea, not built: a sag while
+  the wheels spin = stop, wait for the voltage to rise, reverse, continue.
+- **Maps shown to Mike are in feet and inches.**
 - `robot_boot.sh` does not start the brain's `llama-server` (needed for step 3.6).
+- A Jetson boot can leave the GPU unstarted (`nvgpu ... ACR bootstrap failed`): the
+  brain then runs on the processor and CI's speed floor fails. Cure: reboot.
 
-**The brain in this repo (Release 2 item 1, done 2026-12-24).** The Jetson's CI
-runner was registered again on 2026-12-24 and the self-test passed in CI's stage 4.
-Detail: `docs/sessions/2026-12-23.md` section 8, `brain/README.md`.
-- **Code:** `brain/brain_loop.py` and `brain/selftest.py` (plain Python, no packages;
-  a copy of both travels inside every brain release package, under its checksums),
-  `tools/brain_package.py` (`rebuild` a package under a new name, `check` its files),
-  `scripts/brain_selftest.sh` (runs a package's self-test on this machine).
+**The brain in this repo (Release 2 item 1, done 2026-12-24).** Detail:
+`docs/sessions/2026-12-23.md` section 8, `brain/README.md`; the longer block is in
+`docs/claude-history.md`, "Moved from CLAUDE.md 2026-12-25".
+- **Code:** `brain/brain_loop.py` and `brain/selftest.py` (plain Python; a copy travels
+  inside every brain release package), `tools/brain_package.py` (`rebuild`, `check`),
+  `scripts/brain_selftest.sh`.
 - **Outside the repo, never in git:** `~/fleet-ci-data/brain/brain-r2.0/` on both
-  machines (the network file is private) and, on the Jetson,
-  `~/fleet-ci-data/brain/llama-b12870/` (`llama-server` and its libraries, copied from
-  `~/slm-test/build/bin`).
-- **`brain-r2.0` is the inherited `brain-r1` rebuilt:** 924 of 924 orders the same as
-  recorded (workstation); quick self-test on the Jetson 93 of 93, about 0.55 s a
-  decision, scenes read at about 2,200 tokens a second.
-- **CI's Jetson stage runs the quick self-test before the HIL stack comes up.** It
-  also fails a run that read scenes slower than 1,200 tokens a second: on the
-  processor the answers are the same and only the speed tells. The workstation's
-  `llama-server` finds CUDA only with the slm project's Python libraries
-  (`BRAIN_EXTRA_LIBS`); without them it runs on the processor (about 550).
-- **The describer canary is gone** (`tools/vlm_canary.py`, its CI step, its hooks in
-  `mission2_run.py` and the report; last commit that has it: `b73f1ce`). The Ollama
-  service on the Jetson is stopped and disabled (2026-12-23), still installed;
-  `tools/agentic_loop.py` still uses Ollama on the workstation.
-- **The brain fits beside the detector and a driving mission on the Jetson**
-  (2026-12-24, HIL stack, `reports/brain_beside_hil_20261224/`): 3.1 GB used at the
-  peak of 7.5, 4.4 GB still available, no swap; a decision about 17% slower with the
-  GPU shared (0.67 to 0.80 s, slowest 1.4 s); 924 of 924 orders the same; Mission 2
-  passed beside it. Not measured: the real driver layer, SLAM, bag and video (taken in
-  Release 2 item 3).
+  machines and, on the Jetson, `~/fleet-ci-data/brain/llama-b12870/`.
+- **`brain-r2.0` is the inherited `brain-r1` rebuilt:** 924 of 924 orders the same;
+  on the Jetson about 0.55 s a decision, scenes read at about 2,200 tokens a second.
+- **CI's Jetson stage runs the quick self-test before the HIL stack comes up** and
+  fails a run slower than 1,200 tokens a second (on the processor the answers are the
+  same and only the speed tells). The workstation's `llama-server` finds CUDA only
+  with `BRAIN_EXTRA_LIBS`.
+- **The describer canary is gone** (last commit that has it: `b73f1ce`). Ollama on the
+  Jetson is stopped and disabled; `tools/agentic_loop.py` uses it on the workstation.
+- **The brain fits beside the detector and a driving mission on the Jetson** (HIL
+  stack): 3.1 GB used of 7.5, a decision about 17% slower with the GPU shared. Not
+  measured: with the real driver layer and SLAM (step 3.6).
 - **The brain decides nothing in a mission yet.**
-- **A second simulated Mission 2 needs the simulator restarted:** the red part ends
-  2.57 m from home and the start-pose check refuses the next run.
+- **A second simulated Mission 2 needs the simulator restarted** (the red part ends
+  2.57 m from home and the start-pose check refuses the next run).
 
 **Durable facts from the 2026-11-22 and 2026-11-23 sessions** (the full paragraphs are
 in `docs/claude-history.md`, "Moved from CLAUDE.md 2026-12-23"; per-session detail in
@@ -289,15 +282,19 @@ proven stop when the Jetson dies. It only observes wheel slip.
   2 cm no-op polygon are deliberate: each, when enabled, caused a permanent deadlock.
   Root-cause before re-enabling, one capability at a time.
 
-**Open items (one list; newest first in `docs/sessions/2026-12-24.md`, then
+**Open items (one list; newest first in `docs/sessions/2026-12-25.md`, then `2026-12-24.md`, then
 `2026-12-23.md`):**
 - The obstacle guard holding at a box that truly blocks: not shown on the floor.
+- Low things under the lidar's slice: the front camera's depth as a second obstacle
+  source (existing-solution check owed); that camera's driver logs about ten
+  `cv_bridge` errors a second (`16UC1`), not looked into.
 - The dither at the home spot (part of Release 2 item 3: checked at the new home).
 - Nothing follows an obstacle hold that does not clear (the dresser stall, three times).
 - `robot_boot.sh` leaves the driver layer orphaned when DDS dies and exits 0 when
   every part fails; `robot-mission.service` is not installed; the driver-readiness
   60 s timeout was never timed on a real cold boot.
-- Still owed from the slip work: act on a slip verdict, guard spins, closed-loop turn
+- Still owed from the slip work: the slip stop on the real robot (stand check first)
+  and Nav2 retrying into what it cannot see, guard spins, closed-loop turn
   rate. Gyro and lidar heading are 9-13 deg apart after several spins.
 - Battery "critical" does not latch. `tests/test_esp32_driver.py` runs in no CI stage.
   `test_nav_runner.py` rclpy-teardown ordering bug (see Gotchas).
