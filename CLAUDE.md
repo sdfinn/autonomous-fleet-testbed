@@ -87,9 +87,8 @@ Return mission, code-led; 5 the real map as the Gazebo world; 6 retrain A
 scene builder; 10 retrain B (`brain-r2.2`); 11 the Are the Rooms Tidy mission; 12
 report page; 13 narrow simulator-to-real alignment; 14 agentic test and heal. Part 2
 (the living room and the kitchen; starts when 14 is done): 15-17, the same
-two missions with NOTHING retrained, then what broke and why. Sign-off is all 17. Removed: joystick, describer. To Release 3: start anywhere, world
-builder, WiFi camera, plain English. The house is one story, no steps. Demo video
-skipped for now.
+two missions with NOTHING retrained, then what broke and why. Sign-off is all 17, then a release video posted to GitHub and YouTube (Mike, 2026-12-25). Removed: joystick, describer. To Release 3: start anywhere, world
+builder, WiFi camera, plain English. The house is one story, no steps.
 
 **Live SLAM in the simulator (Release 2 item 2, done: Mike, 2026-12-25).** Detail:
 `docs/sessions/2026-12-24.md` sections 6 to 18.
