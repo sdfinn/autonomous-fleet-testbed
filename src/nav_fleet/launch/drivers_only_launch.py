@@ -147,7 +147,8 @@ def generate_launch_description():
     )
 
     # slip_monitor (2026-11-18): compares wheel odometry with scan-to-scan motion and
-    # publishes /robot_001/slip/status. Observe-only -- it commands nothing. Lives
+    # publishes /robot_001/slip/status and, since 2026-12-25, /robot_001/slip/blocked:
+    # the direction esp32_driver refuses after a confirmed slip (slip_stop.py). Lives
     # here because scan, wheel odometry and IMU all originate in this driver layer.
     slip_monitor = Node(
         package='nav_fleet',

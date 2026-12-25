@@ -23,9 +23,10 @@ import time
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, Int8
 
 from nav_fleet.hold_input import HoldInput
+from nav_fleet.slip_stop import DirectionBlock
 
 
 class SimWheelHold(Node):
@@ -37,6 +38,10 @@ class SimWheelHold(Node):
         self._hold = HoldInput('/robot_001/obstacle_hold', 'obstacle in the path',
                                'no obstacle guard running')
         self.holds = 0
+        # The driver's other rule: slip_monitor's blocked direction (slip_stop.py).
+        self._slip_block = DirectionBlock()
+        self.slip_refusals = 0
+        self.create_subscription(Int8, '/robot_001/slip/blocked', self._slip_block_cb, 10)
         self._pub = self.create_publisher(Twist, '/robot_001/cmd_vel_wheels', 10)
         self.create_subscription(Twist, '/robot_001/cmd_vel', self._cmd_cb, 10)
         self.create_subscription(Bool, self._hold.topic, self._hold_cb, 10)
@@ -65,8 +70,25 @@ class SimWheelHold(Node):
             # Do not wait for the next cmd_vel to stop the wheels (the driver's rule).
             self._pub.publish(Twist())
 
+    def _slip_block_cb(self, msg):
+        was = self._slip_block.blocked(time.time())
+        self._slip_block.update(msg.data, time.time())
+        if msg.data != 0 and was == 0:
+            self._pub.publish(Twist())
+
     def _cmd_cb(self, msg):
-        self._pub.publish(Twist() if self._holding() else msg)
+        if self._holding():
+            self._pub.publish(Twist())
+            return
+        refusing = self._slip_block.refuses(msg.linear.x, time.time())
+        if refusing != self._slip_block.refusing:
+            self._slip_block.refusing = refusing
+            if refusing:
+                self.slip_refusals += 1
+                self.get_logger().warn(
+                    'sim_wheel_hold: command REFUSED — wheels slipped against something '
+                    'in that direction')
+        self._pub.publish(Twist() if refusing else msg)
 
 
 def main(args=None):

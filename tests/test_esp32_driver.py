@@ -22,7 +22,7 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.time import Time
 from sensor_msgs.msg import Imu
-from std_msgs.msg import Bool, Float32
+from std_msgs.msg import Bool, Float32, Int8
 
 from nav_fleet.esp32_driver import GYRO_VARIANCE_RAD2_S2, Esp32Driver
 
@@ -775,5 +775,50 @@ def test_an_imu_that_comes_back_is_believed_again():
         msg.linear.x = 0.2
         driver._cmd_vel_cb(msg)
         assert _sent_commands(mock_ser)[-1] == {'T': 1, 'L': 0.2, 'R': 0.2}
+    finally:
+        driver.destroy_node()
+
+
+# --- Slip stop: do not push on against something the lidar cannot see (2026-12-25) ---
+def _command(driver, mock_ser, linear_x):
+    mock_ser.write.reset_mock()
+    msg = Twist()
+    msg.linear.x = linear_x
+    driver._cmd_vel_cb(msg)
+    return _sent_commands(mock_ser)
+
+
+def test_a_slip_block_stops_the_wheels_at_once_and_refuses_that_direction_only():
+    driver, mock_ser = _make_driver()
+    try:
+        mock_ser.write.reset_mock()
+        driver._slip_block_cb(Int8(data=1))                 # forward is blocked
+        assert _sent_commands(mock_ser) == [STOP]           # by the message itself
+        assert _command(driver, mock_ser, 0.2) == [STOP]
+        (back,) = _command(driver, mock_ser, -0.15)         # Nav2's back-up passes
+        assert back['L'] == pytest.approx(-0.15) and back['R'] == pytest.approx(-0.15)
+    finally:
+        driver.destroy_node()
+
+
+def test_a_lifted_slip_block_lets_the_same_command_through_again():
+    driver, mock_ser = _make_driver()
+    try:
+        driver._slip_block_cb(Int8(data=1))
+        assert _command(driver, mock_ser, 0.2) == [STOP]
+        driver._slip_block_cb(Int8(data=0))
+        (sent,) = _command(driver, mock_ser, 0.2)
+        assert sent['L'] == pytest.approx(0.2)
+    finally:
+        driver.destroy_node()
+
+
+def test_a_slip_monitor_that_went_silent_does_not_trap_the_robot():
+    driver, mock_ser = _make_driver()
+    try:
+        driver._slip_block_cb(Int8(data=1))
+        driver._slip_block.time -= 1.1
+        (sent,) = _command(driver, mock_ser, 0.2)
+        assert sent['L'] == pytest.approx(0.2)
     finally:
         driver.destroy_node()

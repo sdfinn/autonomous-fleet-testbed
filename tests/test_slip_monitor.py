@@ -15,7 +15,7 @@ import pytest
 import rclpy
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Imu, LaserScan
-from std_msgs.msg import String
+from std_msgs.msg import Int8, String
 
 from nav_fleet.slip_monitor import SlipMonitor
 
@@ -54,6 +54,7 @@ def test_construction_declares_expected_defaults():
         assert node.get_parameter('output_prefix').value == '/robot_001/slip'
         assert node.get_parameter('lidar_x_m').value == pytest.approx(0.05)
         assert node.get_parameter('window_scans').value == 5
+        assert node.get_parameter('stop_on_slip').value is True
     finally:
         node.destroy_node()
 
@@ -79,6 +80,31 @@ def test_wheels_turning_in_a_room_that_does_not_move_publishes_slip():
             rclpy.spin_once(node, timeout_sec=0.2)
         assert received[:3] == ['suspect', 'slip', 'slip']
         assert node.core.detector.phantom_distance_m > 0.2
+    finally:
+        node.destroy_subscription(sub)
+        node.destroy_node()
+
+
+def test_a_confirmed_slip_publishes_forward_as_blocked_and_keeps_saying_so():
+    node = _make_test_node()
+    blocked = []
+    sub = node.create_subscription(Int8, '/slip_test/slip/blocked',
+                                   lambda m: blocked.append(m.data), 10)
+    try:
+        for tick in range(41):
+            t = 100.0 + tick * 0.05
+            odom = _stamp(Odometry(), t)
+            odom.twist.twist.linear.x = 0.25
+            node._odom_cb(odom)
+            node._imu_cb(_stamp(Imu(), t))
+            if tick % 2 == 0:
+                node._scan_cb(_square_room_scan(t))
+        assert node.stop.blocked == 1
+        deadline = time.monotonic() + 3.0
+        while len(blocked) < 5 and time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.2)
+        # The edge message, then the 10-a-second repeats the wheel side relies on.
+        assert len(blocked) >= 5 and blocked[-1] == 1
     finally:
         node.destroy_subscription(sub)
         node.destroy_node()

@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip('rclpy', reason='live-ROS tier: needs a ROS2 environment')
 import rclpy  # noqa: E402
 from geometry_msgs.msg import Twist  # noqa: E402
-from std_msgs.msg import Bool  # noqa: E402
+from std_msgs.msg import Bool, Int8  # noqa: E402
 
 from nav_fleet import hold_input  # noqa: E402
 from nav_fleet.sim_wheel_hold import SimWheelHold  # noqa: E402
@@ -88,5 +88,21 @@ def test_a_guard_that_goes_silent_holds_the_robot(gate, monkeypatch):
 def test_with_the_guard_optional_silence_means_nothing(gate):
     node, sent = gate
     node.set_parameters([rclpy.parameter.Parameter('obstacle_guard_required', value=False)])
+    node._cmd_cb(_forward())
+    assert sent[-1].linear.x == pytest.approx(0.3)
+
+
+def test_a_slip_block_refuses_that_direction_and_lets_backing_up_through(gate):
+    """The real driver's other rule (slip_stop.py), applied the same way here."""
+    node, sent = gate
+    node._hold_cb(Bool(data=False))
+    node._slip_block_cb(Int8(data=1))
+    assert sent[-1].linear.x == 0.0              # stopped by the message itself
+    node._cmd_cb(_forward())
+    assert sent[-1].linear.x == 0.0
+    node._cmd_cb(_forward(-0.15))
+    assert sent[-1].linear.x == pytest.approx(-0.15)
+    assert node.slip_refusals == 1
+    node._slip_block_cb(Int8(data=0))
     node._cmd_cb(_forward())
     assert sent[-1].linear.x == pytest.approx(0.3)

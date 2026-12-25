@@ -28,9 +28,10 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from sensor_msgs.msg import Imu
-from std_msgs.msg import Bool, Float32
+from std_msgs.msg import Bool, Float32, Int8
 
 from nav_fleet.hold_input import HoldInput
+from nav_fleet.slip_stop import DirectionBlock
 from nav_fleet.esp32_protocol import (BATTERY_CRITICAL, BATTERY_LOW, IMU_OK,
                                       BatteryMonitor, GyroBiasEstimator, ImuHealth,
                                       battery_volts,
@@ -167,6 +168,12 @@ class Esp32Driver(Node):
                 'no obstacle guard running'),
         }
 
+        # slip_monitor's "do not drive in this direction" (slip_stop.py): the wheels
+        # were turning and the walls were not moving, so the robot is against
+        # something the lidar cannot see. Obeyed when heard; silence means nothing.
+        self._slip_block = DirectionBlock()
+        self.create_subscription(Int8, '/robot_001/slip/blocked', self._slip_block_cb, 10)
+
         self.odom_pub = self.create_publisher(Odometry, '/robot_001/odom', 10)
         self.imu_pub = self.create_publisher(Imu, '/robot_001/imu/data', 10)
         self.battery_pub = self.create_publisher(Float32, '/robot_001/battery_voltage', 10)
@@ -223,6 +230,18 @@ class Esp32Driver(Node):
         if self._holding():
             self._send_motion(0.0, 0.0)
             return
+        # Refuse to push on in a direction slip_monitor has blocked. Turning and driving
+        # the other way still pass, so Nav2's back-up recovery can free the robot.
+        refusing = self._slip_block.refuses(msg.linear.x, time.time())
+        if refusing != self._slip_block.refusing:
+            self._slip_block.refusing = refusing
+            if refusing:
+                self.get_logger().warn(
+                    'esp32_driver: command REFUSED — wheels slipped against something '
+                    'in that direction')
+        if refusing:
+            self._send_motion(0.0, 0.0)
+            return
         # No sign flips. From 2026-08-11 to 2026-11-16 both linear.x and angular.z
         # were negated here, on the belief that this unit was wired backwards. The
         # real cause was the firmware's stored chassis type (main=3, UGV Beast, which
@@ -231,6 +250,13 @@ class Esp32Driver(Node):
         # turns left (gyro positive). angular.z is scaled by angular_cmd_gain for
         # skid-steer tyre scrub (see the parameter's comment).
         self._send_motion(msg.linear.x, msg.angular.z * self._angular_cmd_gain)
+
+    def _slip_block_cb(self, msg):
+        was = self._slip_block.blocked(time.time())
+        self._slip_block.update(msg.data, time.time())
+        if msg.data != 0 and was == 0:
+            # Do not wait for the next cmd_vel (up to 50 ms away) to stop pushing.
+            self._send_motion(0.0, 0.0)
 
     def _hold_cb(self, param, msg):
         was_holding = self._holding()

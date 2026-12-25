@@ -196,6 +196,16 @@ def generate_launch_description():
         output='screen',
         condition=guard_on,
     )
+    # The robot's slip monitor on the simulated scan, wheel odometry and IMU. With
+    # sim_wheel_hold it refuses to push on after the wheels slip against something
+    # the lidar cannot see (slip_stop.py), as esp32_driver does on the robot.
+    slip_monitor = Node(
+        package='nav_fleet',
+        executable='slip_monitor',
+        name='slip_monitor',
+        output='screen',
+        condition=guard_on,
+    )
 
     return LaunchDescription([
         obstacle_guard_arg,
@@ -211,4 +221,5 @@ def generate_launch_description():
         imu_frame_bridge,
         obstacle_guard,
         sim_wheel_hold,
+        slip_monitor,
     ])
