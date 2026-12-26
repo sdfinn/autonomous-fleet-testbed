@@ -76,6 +76,12 @@ was left out): your FIRST reply of this session OPENS with the Release 2 to-do t
 above, every row with its status mark, printed in the chat. The hook's own copy on
 his screen does not count: he wants it in the reply.
 
+STEP TABLES -- standing request from Mike (2026-12-26): right after the item table, in
+the same first reply, print the step table of the item in progress (every step with
+its mark, from 'ITEM N IN STEPS' above), then a more detailed table of the steps not
+yet done (from 'THE STEPS NOT YET DONE, IN DETAIL': what each needs and what has been
+done on it so far). Full item.step numbers every time.
+
 SESSION RECAP -- standing request from Mike (2026-11-19): after the table, read this
 back to him without being asked -- what we did last time, what the issues were, and
 what is next -- then answer whatever he asked. Read the full notes file first if he

@@ -31,3 +31,36 @@ awk -F'|' '
     if (rows == 0) { print "Release 2 to-do: no table found in the plan (section \"Release 2, re-planned\")"; exit }
     printf "\n  %d of %d done. Sign-off is all %d. [x] done, [>] in progress, [ ] to do.\n", done, rows, rows
   }' "$PLAN" | sed '1{/^$/d}' | { echo "RELEASE 2 TO-DO (planning/Releases2Plus.md)"; cat; }
+
+# --- The steps of the item in progress (Mike, 2026-12-26: "also create a step table
+# for the current item at start up ... and an even more detailed table of the remaining
+# steps") --- read from the same section: rows | item.step | what | status | under
+# "**Item N in steps". A step's status starts with "done", "in progress" or "to do";
+# whatever follows on the row is the detail, printed for the steps not yet done. A
+# fourth column, if the table has one, is the DOING order (the numbers are names).
+awk -F'|' '
+  function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+  function mark(st) { return (st ~ /^done/) ? "[x]" : (st ~ /^in progress/) ? "[>]" : "[ ]" }
+  function short(s) { sub(/ \(.*/, "", s); sub(/\. .*/, "", s); return s }
+  /^### Release 2, re-planned/ { on = 1; next }
+  on && /^### /                { exit }
+  on && !item && $2 ~ /^ *[0-9]+ *$/ && trim($4) == "in progress" { item = trim($2); name = trim($3) }
+  on && item && $2 ~ ("^ *" item "\\.[0-9]+ *$") {
+    n++; num[n] = trim($2); what[n] = trim($3); st[n] = trim($4); ord[n] = trim($5)
+  }
+  END {
+    if (!item || n == 0) exit
+    printf "\nITEM %s IN STEPS: %s\n", item, name
+    for (i = 1; i <= n; i++) {
+      printf "  %s %-5s %s%s\n", mark(st[i]), num[i], short(what[i]), (ord[i] != "" && ord[i] != "done") ? "   (doing order: " ord[i] ")" : ""
+      if (st[i] ~ /^done/) done++
+    }
+    printf "\n  %d of %d steps done. The doing order is the plan'"'"'s last column; it changes only after it is discussed with Mike.\n", done, n
+    printf "\nITEM %s, THE STEPS NOT YET DONE, IN DETAIL\n", item
+    for (i = 1; i <= n; i++) {
+      if (st[i] ~ /^done/) continue
+      printf "\n  %s %s  %s\n", mark(st[i]), num[i], what[i]
+      detail = st[i]; sub(/^(in progress|to do)[.: ]*/, "", detail)
+      if (detail != "") printf "      So far: %s\n", detail
+    }
+  }' "$PLAN"
