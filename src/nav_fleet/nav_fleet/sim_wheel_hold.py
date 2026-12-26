@@ -23,10 +23,15 @@ import time
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
-from std_msgs.msg import Bool, Int8
+from std_msgs.msg import Bool, Int8, Int32
 
 from nav_fleet.hold_input import HoldInput
 from nav_fleet.slip_stop import DirectionBlock
+from nav_fleet.stall_response import StallResponse
+
+# Nav2's last command counts as "still asked for" this long (it sends 20 a second).
+CMD_FRESH_S = 0.5
+STALL_TICK_S = 0.1
 
 
 class SimWheelHold(Node):
@@ -41,6 +46,13 @@ class SimWheelHold(Node):
         # The driver's other rule: slip_monitor's blocked direction (slip_stop.py).
         self._slip_block = DirectionBlock()
         self.slip_refusals = 0
+        # The driver's answer to a stall: stop, wait, back out, hand back to Nav2
+        # (stall_response.py). No pack in the simulator, so only the slip side acts.
+        self._stall = StallResponse()
+        self._stall_state = self._stall.state
+        self._last_cmd = (0.0, 0.0, 0.0)        # linear, angular, time.time()
+        self._stall_pub = self.create_publisher(Int32, '/robot_001/stall/count', 10)
+        self.create_timer(STALL_TICK_S, self._stall_tick)
         self.create_subscription(Int8, '/robot_001/slip/blocked', self._slip_block_cb, 10)
         self._pub = self.create_publisher(Twist, '/robot_001/cmd_vel_wheels', 10)
         self.create_subscription(Twist, '/robot_001/cmd_vel', self._cmd_cb, 10)
@@ -76,7 +88,31 @@ class SimWheelHold(Node):
         if msg.data != 0 and was == 0:
             self._pub.publish(Twist())
 
+    def _stall_tick(self):
+        """Step the stall response; while it is active it, not Nav2, drives."""
+        now = time.time()
+        linear, angular, when = self._last_cmd
+        if now - when > CMD_FRESH_S:
+            linear = angular = 0.0
+        held = self._holding()
+        command = self._stall.step(now, self._slip_block.blocked(now), linear, angular,
+                                   volts=None, held=held)
+        self._stall_pub.publish(Int32(data=self._stall.stalls))
+        if self._stall.state != self._stall_state:
+            self._stall_state = self._stall.state
+            self.get_logger().warn(
+                f'sim_wheel_hold: stall response {self._stall.state} '
+                f'(stall {self._stall.stalls}, {self._stall.cause})')
+        if command is not None:
+            out = Twist()
+            if not held:
+                out.linear.x, out.angular.z = command
+            self._pub.publish(out)
+
     def _cmd_cb(self, msg):
+        self._last_cmd = (msg.linear.x, msg.angular.z, time.time())
+        if self._stall.active:
+            return                      # _stall_tick commands the wheels for now
         if self._holding():
             self._pub.publish(Twist())
             return

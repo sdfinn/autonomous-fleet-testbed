@@ -822,3 +822,86 @@ def test_a_slip_monitor_that_went_silent_does_not_trap_the_robot():
         assert sent['L'] == pytest.approx(0.2)
     finally:
         driver.destroy_node()
+
+
+# --- Stall response: stop, wait for the pack to recover, back out (stall_response.py) ---
+def _tick(driver, mock_ser, monkeypatch, at):
+    """One stall tick at a chosen clock time; returns what reached the board."""
+    monkeypatch.setattr('nav_fleet.esp32_driver.time.time', lambda: at)
+    mock_ser.write.reset_mock()
+    driver._stall_tick()
+    return _sent_commands(mock_ser)
+
+
+def _forward_cmd(driver, monkeypatch, at, speed=0.2):
+    monkeypatch.setattr('nav_fleet.esp32_driver.time.time', lambda: at)
+    msg = Twist()
+    msg.linear.x = speed
+    driver._cmd_vel_cb(msg)
+
+
+def test_a_slip_block_starts_the_stall_response_which_waits_then_backs_out(monkeypatch):
+    from std_msgs.msg import Int8
+    driver, mock_ser = _make_driver()
+    try:
+        t = 1000.0
+        _forward_cmd(driver, monkeypatch, t)
+        driver._slip_block_cb(Int8(data=1))
+        sent = _tick(driver, mock_ser, monkeypatch, t + 0.1)
+        assert sent[-1] == STOP and driver._stall.active
+        # Nav2 keeps asking to drive forward: nothing of it reaches the wheels.
+        mock_ser.write.reset_mock()
+        _forward_cmd(driver, monkeypatch, t + 0.2)
+        assert _sent_commands(mock_ser) == []
+        backing = None
+        for step in range(2, 45):                    # the wait, then the back-out starts
+            at = t + step * 0.1
+            driver._slip_block_cb(Int8(data=1))      # the block is repeated 10 a second
+            _forward_cmd(driver, monkeypatch, at)
+            sent = _tick(driver, mock_ser, monkeypatch, at)
+            if sent and sent[-1]['L'] < 0:
+                backing = sent[-1]
+                break
+        assert backing is not None and backing['L'] == backing['R'] == pytest.approx(-0.10)
+    finally:
+        driver.destroy_node()
+
+
+def test_a_pack_sagging_under_a_commanded_drive_stops_the_wheels(monkeypatch):
+    driver, mock_ser = _make_driver()
+    try:
+        t = 2000.0
+        for step in range(15):                       # at rest: 11.74 V
+            driver._on_battery_sample(1174)
+            _tick(driver, mock_ser, monkeypatch, t + step * 0.1)
+        t += 1.5
+        sent = []
+        for step in range(15):                       # driving, and the pack at 9.74 V
+            at = t + step * 0.1
+            _forward_cmd(driver, monkeypatch, at)
+            driver._on_battery_sample(974)
+            sent = _tick(driver, mock_ser, monkeypatch, at)
+        assert driver._stall.active and driver._stall.cause == 'sag'
+        assert sent[-1] == STOP
+    finally:
+        driver.destroy_node()
+
+
+def test_the_back_out_does_not_move_the_wheels_while_a_hold_is_on(monkeypatch):
+    from std_msgs.msg import Int8
+    driver, mock_ser = _make_driver(obstacle_guard_required=True)
+    try:
+        t = 3000.0
+        monkeypatch.setattr('nav_fleet.esp32_driver.time.time', lambda: t)
+        driver._hold_cb('obstacle_guard_required', Bool(data=False))
+        _forward_cmd(driver, monkeypatch, t)
+        driver._slip_block_cb(Int8(data=1))
+        for step in range(1, 40):
+            at = t + step * 0.1
+            monkeypatch.setattr('nav_fleet.esp32_driver.time.time', lambda at=at: at)
+            driver._hold_cb('obstacle_guard_required', Bool(data=step > 30))
+            driver._slip_block_cb(Int8(data=1))
+            sent = _tick(driver, mock_ser, monkeypatch, at)
+        assert driver._stall.state == 'backing' and sent[-1] == STOP
+    finally:
+        driver.destroy_node()

@@ -106,3 +106,26 @@ def test_a_slip_block_refuses_that_direction_and_lets_backing_up_through(gate):
     node._slip_block_cb(Int8(data=0))
     node._cmd_cb(_forward())
     assert sent[-1].linear.x == pytest.approx(0.3)
+
+
+def test_a_slip_block_makes_the_stand_in_wait_then_back_out_like_the_driver(gate, monkeypatch):
+    node, sent = gate
+    clock = [5000.0]
+    monkeypatch.setattr('nav_fleet.sim_wheel_hold.time.time', lambda: clock[0])
+    node._hold_cb(Bool(data=False))
+    node._cmd_cb(_forward())
+    node._slip_block_cb(Int8(data=1))
+    backing = None
+    for _ in range(45):
+        clock[0] += 0.1
+        node._hold_cb(Bool(data=False))
+        node._slip_block_cb(Int8(data=1))
+        node._cmd_cb(_forward())
+        before = len(sent)
+        node._stall_tick()
+        if len(sent) > before and sent[-1].linear.x < 0:
+            backing = sent[-1]
+            break
+        assert all(m.linear.x == 0.0 for m in sent[before:])   # waiting: nothing moves
+    assert backing is not None and backing.linear.x == pytest.approx(-0.10)
+    assert node._stall.stalls == 1

@@ -46,6 +46,7 @@ sys.path.insert(0, str(REPO / 'src' / 'nav_fleet'))
 from nav_fleet.frontiers import find_frontiers, load_saved_map, next_place  # noqa: E402
 from nav_fleet.home import MAPPING_HOME, save_home  # noqa: E402
 from nav_fleet.map_score import boxes_at_height, score_map  # noqa: E402
+from nav_fleet.stall_spots import GAVE_UP, StallSpots  # noqa: E402
 from tools.log_setup import configure, get_logger  # noqa: E402
 
 log = get_logger(__name__)
@@ -95,6 +96,18 @@ def nav_tools(node, nav, tf_buffer):
     import rclpy
     from nav2_msgs.action import NavigateToPose
 
+    # The wheel side counts the stalls it answered (stall_response.py).
+    from std_msgs.msg import Int32
+    stall, spots = {'count': 0}, StallSpots()
+    first = []
+
+    def on_stall_count(msg):
+        if not first:                       # stalls before this tool started are not ours
+            first.append(msg.data)
+        stall['count'] = msg.data - first[0]
+
+    node.create_subscription(Int32, '/robot_001/stall/count', on_stall_count, 10)
+
     def spin(seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
@@ -116,7 +129,24 @@ def nav_tools(node, nav, tf_buffer):
         if handle is None or not handle.accepted:
             return 'REJECTED'
         result = handle.get_result_async()
-        rclpy.spin_until_future_complete(node, result, timeout_sec=GOAL_TIMEOUT_S)
+        # Two stalls at one spot give this goal up (stall_spots.py): the map shows
+        # clear floor where the unseen thing stands, so Nav2 would drive back in.
+        spots.new_goal()
+        seen = stall['count']
+        deadline = time.monotonic() + GOAL_TIMEOUT_S
+        while not result.done() and time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.1)
+            if stall['count'] > seen:
+                seen = stall['count']
+                try:
+                    here = pose()
+                except Exception:           # noqa: BLE001 - no transform: cannot place it
+                    continue
+                log.info(f'stall {seen} at ({here[0]:+.2f},{here[1]:+.2f})')
+                if spots.stalled(here):
+                    handle.cancel_goal_async()
+                    spin(3)
+                    return GAVE_UP
         if not result.done():
             handle.cancel_goal_async()
             spin(3)

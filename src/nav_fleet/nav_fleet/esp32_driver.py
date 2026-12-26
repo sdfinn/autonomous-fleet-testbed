@@ -28,10 +28,11 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from sensor_msgs.msg import Imu
-from std_msgs.msg import Bool, Float32, Int8
+from std_msgs.msg import Bool, Float32, Int8, Int32
 
 from nav_fleet.hold_input import HoldInput
 from nav_fleet.slip_stop import DirectionBlock
+from nav_fleet.stall_response import StallResponse
 from nav_fleet.esp32_protocol import (BATTERY_CRITICAL, BATTERY_LOW, IMU_OK,
                                       BatteryMonitor, GyroBiasEstimator, ImuHealth,
                                       battery_volts,
@@ -46,6 +47,8 @@ from nav_fleet.esp32_protocol import (BATTERY_CRITICAL, BATTERY_LOW, IMU_OK,
 BATTERY_PUBLISH_EVERY = 20
 # Repeat the low/critical log line this often while the state persists.
 BATTERY_REMIND_S = 60.0
+# How often the stall response is stepped (stall_response.py).
+STALL_TICK_S = 0.1
 # Same for a frozen or implausible IMU.
 IMU_REMIND_S = 60.0
 
@@ -173,6 +176,16 @@ class Esp32Driver(Node):
         # something the lidar cannot see. Obeyed when heard; silence means nothing.
         self._slip_block = DirectionBlock()
         self.create_subscription(Int8, '/robot_001/slip/blocked', self._slip_block_cb, 10)
+        # The answer to a stall (stall_response.py): stop, wait for the pack to come
+        # back, back out 10 cm, hand the wheels back to Nav2. Started by a slip block
+        # or by the pack sagging under a commanded drive. While it is active its own
+        # commands, not Nav2's, go to the wheels (still through every refusal below).
+        self._stall = StallResponse()
+        self._stall_state = self._stall.state
+        self._last_cmd = (0.0, 0.0)
+        self._volts_now = None          # the latest single reading, not the median
+        self._stall_pub = self.create_publisher(Int32, '/robot_001/stall/count', 10)
+        self.create_timer(STALL_TICK_S, self._stall_tick)
 
         self.odom_pub = self.create_publisher(Odometry, '/robot_001/odom', 10)
         self.imu_pub = self.create_publisher(Imu, '/robot_001/imu/data', 10)
@@ -204,9 +217,37 @@ class Esp32Driver(Node):
         with self._write_lock:
             self._ser.write(line)
 
+    def _refused_outright(self):
+        """True while no motion at all may be sent: wrong chassis type, critically low
+        pack, bad IMU, or a watcher's hold. The reasons are in _cmd_vel_cb."""
+        return (self._chassis_ok is False or self._battery_state == BATTERY_CRITICAL
+                or self._imu_bad() or self._holding())
+
+    def _stall_tick(self):
+        """Step the stall response ten times a second; send its command when it has one."""
+        now = time.time()
+        linear, angular = self._last_cmd
+        if self._stopped or now - self._last_cmd_time > self._watchdog_timeout_s:
+            linear = angular = 0.0
+        held = self._refused_outright()
+        command = self._stall.step(now, self._slip_block.blocked(now), linear, angular,
+                                   volts=self._volts_now, held=held)
+        self._stall_pub.publish(Int32(data=self._stall.stalls))
+        if self._stall.state != self._stall_state:
+            self._stall_state = self._stall.state
+            volts = 'no reading' if self._volts_now is None else f'{self._volts_now:.2f} V'
+            self.get_logger().warn(
+                f'esp32_driver: stall response {self._stall.state} '
+                f'(stall {self._stall.stalls}, {self._stall.cause}, pack {volts})')
+        if command is not None:
+            if held:
+                command = (0.0, 0.0)
+            self._send_motion(command[0], command[1] * self._angular_cmd_gain)
+
     def _cmd_vel_cb(self, msg):
         self._last_cmd_time = time.time()
         self._stopped = False
+        self._last_cmd = (msg.linear.x, msg.angular.z)
         self._cmd_is_zero = (msg.linear.x == 0.0 and msg.angular.z == 0.0)
         # Refuse to drive if the controller reported the wrong chassis type: in that
         # state it runs ~2.5x faster than commanded and possibly backwards.
@@ -229,6 +270,9 @@ class Esp32Driver(Node):
         # sending commands and carries on when the hold is released.
         if self._holding():
             self._send_motion(0.0, 0.0)
+            return
+        # A stall is being answered: _stall_tick commands the wheels until it is done.
+        if self._stall.active:
             return
         # Refuse to push on in a direction slip_monitor has blocked. Turning and driving
         # the other way still pass, so Nav2's back-up recovery can free the robot.
@@ -401,6 +445,8 @@ class Esp32Driver(Node):
     def _on_battery_sample(self, raw):
         """Publish the pack voltage (~1 Hz) and log when its state changes."""
         volts = battery_volts(raw)
+        if volts > 0.0:
+            self._volts_now = volts
         self._battery_samples += 1
         if self._battery_samples % BATTERY_PUBLISH_EVERY == 0:
             self.battery_pub.publish(Float32(data=volts))
