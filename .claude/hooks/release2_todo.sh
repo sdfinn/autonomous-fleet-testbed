@@ -36,8 +36,9 @@ awk -F'|' '
 # for the current item at start up ... and an even more detailed table of the remaining
 # steps") --- read from the same section: rows | item.step | what | status | under
 # "**Item N in steps". A step's status starts with "done", "in progress" or "to do";
-# whatever follows on the row is the detail, printed for the steps not yet done. A
-# fourth column, if the table has one, is the DOING order (the numbers are names).
+# whatever follows on the row is the detail, printed for the steps not yet done. Steps
+# are numbered in the order they are done (Mike, 2026-12-26), so the table reads top to
+# bottom; a fourth column (a step'"'"'s old number) is not printed.
 awk -F'|' '
   function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
   function mark(st) { return (st ~ /^done/) ? "[x]" : (st ~ /^in progress/) ? "[>]" : "[ ]" }
@@ -46,16 +47,16 @@ awk -F'|' '
   on && /^### /                { exit }
   on && !item && $2 ~ /^ *[0-9]+ *$/ && trim($4) == "in progress" { item = trim($2); name = trim($3) }
   on && item && $2 ~ ("^ *" item "\\.[0-9]+ *$") {
-    n++; num[n] = trim($2); what[n] = trim($3); st[n] = trim($4); ord[n] = trim($5)
+    n++; num[n] = trim($2); what[n] = trim($3); st[n] = trim($4)
   }
   END {
     if (!item || n == 0) exit
     printf "\nITEM %s IN STEPS: %s\n", item, name
     for (i = 1; i <= n; i++) {
-      printf "  %s %-5s %s%s\n", mark(st[i]), num[i], short(what[i]), (ord[i] != "" && ord[i] != "done") ? "   (doing order: " ord[i] ")" : ""
+      printf "  %s %-5s %s\n", mark(st[i]), num[i], short(what[i])
       if (st[i] ~ /^done/) done++
     }
-    printf "\n  %d of %d steps done. The doing order is the plan'"'"'s last column; it changes only after it is discussed with Mike.\n", done, n
+    printf "\n  %d of %d steps done. Steps are numbered in the order they are done; a change of order is discussed with Mike first, then renumbered in the plan.\n", done, n
     printf "\nITEM %s, THE STEPS NOT YET DONE, IN DETAIL\n", item
     for (i = 1; i <= n; i++) {
       if (st[i] ~ /^done/) continue

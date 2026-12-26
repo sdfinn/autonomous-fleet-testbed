@@ -107,40 +107,54 @@ builder, WiFi camera, plain English. The house is one story, no steps.
   CI's stage 4 does not start SLAM mode.
 - **The brain does not choose where to map, for now (Mike, 2026-12-24):** plain code
   does. Item 6 as written is delayed; do not re-argue.
-- **Numbering (Mike):** item.step.part (2.3.4), the full number every time.
+- **Numbering (Mike):** item.step.part (2.3.4), the full number every time. **Steps are
+  numbered in the order they are done (2026-12-26):** if the order has to change,
+  discuss it with Mike first, then renumber the item's step table in
+  `planning/Releases2Plus.md` in the same sitting. The session-start hook prints the
+  item in progress as its step table plus the steps not yet done in detail; the first
+  reply shows both after the item table.
 - **Not a one-off (Mike):** three rooms, then the next rooms unchanged, then someone
   else's house. This house's particulars live in data, never in code or training.
 
-**Live SLAM on the robot (Release 2 item 3, in progress; steps 3.1 to 3.10 in
-`planning/Releases2Plus.md`; detail `docs/sessions/2026-12-25.md`).**
-- **Every scan leaves `scan_masker` with 500 readings** (`fixed_beams`; step 3.4):
+**Live SLAM on the robot (Release 2 item 3, in progress; steps 3.1 to 3.13 in
+`planning/Releases2Plus.md`, RENUMBERED 2026-12-26 into the order they are done: the
+table there gives each step's old number, which `docs/sessions/2026-12-25.md` uses).**
+- **Every scan leaves `scan_masker` with 500 readings** (`fixed_beams`; step 3.1):
   the LD19 sends 499 to 508 and `slam_toolbox` refuses a varying count. Masked and
   invalid readings leave as +inf, not NaN (Mission 2 and AMCL on the real robot have
   not run with that yet).
 - **A mapping drive on the robot:** `ROBOT_BOOT_SLAM=1 scripts/robot_boot.sh` (step
-  3.5), goals by hand: `ROBOT_BOOT_SLAM_GOALS='x,y,deg;...'`, meters from the start
+  3.2), goals by hand: `ROBOT_BOOT_SLAM_GOALS='x,y,deg;...'`, meters from the start
   spot; none = the robot does not move. Map: `~/fleet-ci-data/maps/live_<ts>/`.
   Ran on the robot 2026-12-25, bedroom, door closed: stood still PASS; 0.8 m and
   home PASS (clean map; 8 ft on the map was 7 ft 6 in by tape).
 - **The lidar cannot see low things, and the map calls that floor clear** (third run:
   the robot drove into a desk chair's star base; only its thin post is at the lidar's
-  18 cm). Before a drive over unchecked floor: block or remove such things (step 3.7).
+  18 cm). Before a drive over unchecked floor: block or remove such things (steps 3.4 and 3.5).
 - **Slip stop** (`slip_stop.py`, 2026-12-25): after a confirmed wheel slip,
   `slip_monitor` publishes `/robot_001/slip/blocked` and `esp32_driver` (and the
   simulator's `sim_wheel_hold`) refuse that direction until the robot backs off 8 cm
-  or turns 0.8 rad; backing up and turning pass. Works in the simulator against a
-  10 cm box; NOT yet run on the robot. Nav2 retries into the unseen thing (the map
-  is unchanged). `stop_on_slip: false` = observe only.
+  or turns 0.8 rad; backing up and turning pass. Stand-checked on the robot
+  2026-12-26 (seven stops in seven tries, half a second each). `stop_on_slip: false`
+  = observe only.
+- **Stall response** (`stall_response.py`, 2026-12-26, step 3.3): on a slip block, or
+  the pack 1.0 V under its resting voltage for 1 s while a drive is commanded
+  (driving costs 0.2 V, turning 0.4 V, the chair stall 2.0 V), the wheel side stops,
+  waits 3 s and until the pack is over 10.5 V, backs out 10 cm, then hands back to
+  Nav2. It counts stalls on `/robot_001/stall/count`; the goal sender
+  (`slam_lite.nav_tools`) gives a goal up after two within 30 cm (`stall_spots.py`).
+  Nothing is marked on the map (Mike). Works in the simulator against a 10 cm box;
+  NOT yet run on the robot. `nav_runner.py` (missions) does not use the count yet.
 - **SLAM does not correct in a turn on the spot because `slam_toolbox` uses a scan
-  only after the robot has TRAVELED** (step 3.1). `check_min_dist_and_heading_precisely`
+  only after the robot has TRAVELED** (step 3.12). `check_min_dist_and_heading_precisely`
   with a 0.5 rad heading step cut the turn error from 12.8 to under 5 cm but lost one
   full simulator run badly: it stays OFF. On the floor SLAM was about 18 cm off after
   one out-and-back. Do not "fix" the simulator's pivot.
 - **Battery lines:** start 10.5 V, critical 9.9 V (3 s middle value; motion refused).
-  A stall pulled the pack from 11.75 to 9.74 V. Mike's idea, not built: a sag while
-  the wheels spin = stop, wait for the voltage to rise, reverse, continue.
+  A stall pulled the pack from 11.75 to 9.74 V and it read 11.49 V with the motors
+  off: a sag under load is not an empty pack.
 - **Maps shown to Mike are in feet and inches.**
-- `robot_boot.sh` does not start the brain's `llama-server` (needed for step 3.6).
+- `robot_boot.sh` does not start the brain's `llama-server` (needed for step 3.9).
 - A Jetson boot can leave the GPU unstarted (`nvgpu ... ACR bootstrap failed`): the
   brain then runs on the processor and CI's speed floor fails. Cure: reboot.
 
@@ -162,7 +176,7 @@ builder, WiFi camera, plain English. The house is one story, no steps.
   Jetson is stopped and disabled; `tools/agentic_loop.py` uses it on the workstation.
 - **The brain fits beside the detector and a driving mission on the Jetson** (HIL
   stack): 3.1 GB used of 7.5, a decision about 17% slower with the GPU shared. Not
-  measured: with the real driver layer and SLAM (step 3.6).
+  measured: with the real driver layer and SLAM (step 3.9).
 - **The brain decides nothing in a mission yet.**
 - **A second simulated Mission 2 needs the simulator restarted** (the red part ends
   2.57 m from home and the start-pose check refuses the next run).
